@@ -1,0 +1,118 @@
+# Fork-only: keep this fork in step with PathOfBuildingCommunity/PathOfBuilding-PoE2.
+#  - dev  is kept an exact mirror of upstream/dev
+#  - main gets upstream/dev merged in, but only after the tests pass on the merge
+# On a merge conflict or failing tests, main is left alone and an issue is opened.
+#
+# Pushing upstream commits that change .github/workflows needs a token with the
+# "workflow" permission, which the default GITHUB_TOKEN lacks. Add a fine-grained
+# personal access token for this repo (Contents, Workflows, Issues: read & write)
+# as the repository secret SYNC_TOKEN. Without it, syncs still work until upstream
+# touches a workflow file.
+name: Sync upstream
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+concurrency:
+  group: fork-sync
+  cancel-in-progress: false
+permissions:
+  contents: write
+  issues: write
+env:
+  UPSTREAM: https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2.git
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    outputs:
+      status: ${{ steps.merge.outputs.status }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+      - name: Mirror upstream/dev and merge it into a test branch
+        id: merge
+        run: |
+          set -eu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM"
+          git fetch --no-tags upstream dev
+          git push origin refs/remotes/upstream/dev:refs/heads/dev
+          if git merge-base --is-ancestor upstream/dev HEAD; then
+            echo "main already contains upstream/dev"
+            echo "status=uptodate" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout -B sync/upstream
+          if git merge --no-edit -m "Merge upstream/dev into main" upstream/dev; then
+            git push -f origin sync/upstream
+            echo "status=merged" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --diff-filter=U | sed 's/^/conflict: /'
+            git merge --abort
+            echo "status=conflict" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Explain a push failure
+        if: failure()
+        run: echo "::error::Push failed. If upstream changed files under .github/workflows, add the SYNC_TOKEN secret (see the top of fork-sync.yml)."
+
+  test:
+    needs: merge
+    if: needs.merge.outputs.status == 'merged'
+    uses: ./.github/workflows/fork-tests.yml
+    with:
+      ref: sync/upstream
+
+  publish:
+    needs: [ merge, test ]
+    if: always() && needs.merge.result == 'success' && needs.merge.outputs.status != 'uptodate'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN || github.token }}
+      - name: Fast-forward main, or report what needs attention
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+          STATUS: ${{ needs.merge.outputs.status }}
+          TEST_RESULT: ${{ needs.test.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -eu
+          if [ "$STATUS" = merged ] && [ "$TEST_RESULT" = success ]; then
+            git fetch origin sync/upstream
+            git push origin refs/remotes/origin/sync/upstream:refs/heads/main
+            git push origin --delete sync/upstream
+            exit 0
+          fi
+          if [ "$STATUS" = conflict ]; then
+            reason="merging upstream/dev into main conflicts"
+          else
+            reason="tests fail on the merge (branch sync/upstream)"
+          fi
+          title="Upstream sync needs attention"
+          body="Nightly sync stopped: ${reason}. main was not changed.
+
+          Run: ${RUN_URL}
+
+          Fix locally:
+          \`\`\`
+          git fetch upstream
+          git checkout main
+          git merge upstream/dev   # resolve, run the tests
+          git push origin main
+          \`\`\`"
+          issue=$(gh issue list --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "Still failing: ${reason}. ${RUN_URL}"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+          exit 1
