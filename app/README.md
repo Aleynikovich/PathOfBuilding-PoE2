@@ -15,14 +15,24 @@ What it does today:
 
 - **Opens builds** from the folders PoB saves to, from a build file anywhere, or from a pasted build code.
   The build the tests use is always listed as "Sample build".
-- **Keeps the build's numbers in view.** PoB's sidebar of stats runs down the left of the window, with the
-  main skill above it and, for DPS, life, energy shield, mana and effective HP, the change against the build
-  as it was opened.
-- **Shows the parts of the build side by side.** Next to the sidebar is a workspace of six panes: Gear, Tree,
-  Skills, Best next nodes, Calcs and Config. The arrangement is chosen from the width of the workspace. On the
-  widest screens every pane has its own column; with less room panes stack (the tree over the skills, the
-  calcs over the config) and then share a box as tabs. The tree always has a box of its own. The borders
-  between panes can be dragged, a double-click on a border puts it back, and the sizes are remembered.
+- **Keeps the build's numbers in view.** The Stats pane is PoB's sidebar of stats, with the main skill above
+  it and, for DPS, life, energy shield, mana and effective HP, the change against the build as it was opened.
+- **Shows the parts of the build side by side.** The window is a workspace of seven panes: Stats, Gear, Tree,
+  Skills, Best next nodes, Calcs and Config. The first arrangement is chosen from the width of the window.
+  Stats starts as a column on the left. On the widest screens every other pane has its own column too; with
+  less room panes stack (the tree over the skills, the calcs over the config) and then share a box as tabs.
+  The tree starts in a box of its own.
+- **Lets you arrange the panes.** Drag a tab onto another box's tabs to share that box, or onto the edge of a
+  box to split it. Drag the borders between boxes. Each box's header has "+" (add a closed pane as a tab),
+  maximise, and a menu to pop the box out into a window of its own, float it over the others, dock it back
+  in the main window, or close it. A popped-out window can go to another screen, and its tabs can be dragged
+  back to the main window. A box docked back goes back where it was: into its place when it comes from a
+  window, beside the box it was next to when it was floating (or to the right edge, when that was between
+  two columns of stacked boxes). When a box leaves or comes back, only the tree changes width: the other
+  columns keep theirs, and a box that comes back has the width it had. The Layout menu in the top bar shows
+  or hides each pane, and "Reset layout" goes back to the arrangement for the window's width. Until you
+  change the arrangement it follows the window's width; after that it is saved, pop-outs included, and comes
+  back when the app starts.
 - **Draws the passive tree with the game's artwork**, the way PoB draws it: node icons and frames, the
   connections, class and ascendancy art, jewels in their sockets. Drag to move, wheel to zoom, `/` to search
   node names and text.
@@ -73,12 +83,23 @@ instead of one per core.
   engine pool and the open build, and lets one request at the engines at a time (a node preview goes to
   one engine and changes nothing); `builds.rs` finds builds,
   unpacks build codes and writes build files; `art.rs` reads the tree's artwork from `src/TreeData/` and
-  unpacks it.
+  unpacks it; `popout.rs` makes the pop-out windows (see below).
 - `src/` (TypeScript, React) is the window. `tree/renderer.ts` draws the tree with WebGL and handles the
   pointer; `tree/art.ts` puts PoB's texture files on the graphics card as they are (they are compressed
   textures already); `tree/model.ts` ranks the nodes; `panels/` is everything around the tree, one file for
-  each pane (`Workspace.tsx` arranges the panes and holds the table of layouts); `text/PobText.tsx` colours
-  text that carries PoB's colour codes.
+  each pane; `text/PobText.tsx` colours text that carries PoB's colour codes.
+- The workspace is [dockview](https://dockview.dev) (`dockview-react`, pinned to one exact version), themed
+  with our own CSS in `panels/dock.css`. `panels/layout.ts` holds the table of first arrangements by width
+  and the saved arrangement (local storage, `pob.layout.v1`); `panels/Workspace.tsx` hosts the dock, the box
+  headers and the pop-outs. The panes keep running in the main page: a pop-out window is
+  `public/popout.html`, an empty page the main page draws into, so the tree keeps its renderer and its
+  artwork on the graphics card when it moves to another window.
+- Pop-out windows: Tauri only lets a page open a window when the main window is built in code with a handler
+  for it (`main.rs`, `popout.rs`), which allows only `popout.html` on the app's own address. Closing is done
+  by the app, never by the page: a page's own `window.close()` leaves an empty frame behind. Tauri 2.13 also
+  hangs if a window finishes closing while another is being made (both need the same lock, and making a
+  window runs Windows' message loop), so `popout.rs` lets a closing pop-out finish before making the next one,
+  and puts off a close that arrives while one is being made.
 - Everything shown comes from the engines, which got requests for it. `src/Ext/Engine/Tree.lua`: `tree` (every
   node with position, text and artwork, the connections, what is allocated, how to reach the rest),
   `tree.alloc`, `tree.dealloc`, `tree.undo`, `tree.redo`, and `tree.preview` (what allocating or removing one
@@ -205,7 +226,8 @@ Rust side (`app/engine/`):
 - `spec/System/TestEngineSheet_spec.lua` (same): the sidebar, skills, items, Calcs sections and configuration
   options are the ones PoB shows, and setting the main skill or an option does what PoB's own controls do.
 - `cargo test --release` in `app/` (Windows, not in CI yet): three engine processes give the numbers of
-  one engine, over real pipes, also after an edit; build codes, build files and the build list.
+  one engine, over real pipes, also after an edit; build codes, build files and the build list; which
+  addresses may open a pop-out window, and the bookkeeping that keeps a closing pop-out from hanging the app.
 - The window itself has no automated tests. It was checked by hand, driving the real window.
 
 ## Limits

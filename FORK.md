@@ -40,12 +40,13 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   what the new window below runs on; PoB's own window doesn't use it. Usage, design and measurements:
   `app/README.md`. Specs: `spec/System/TestEngineNodePower_spec.lua`, and `cargo test --release` in `app/`.
 - **A new window** (`app/src/`, `app/src-tauri/`). A separate program, `pob-app`, built with Tauri. One window
-  for the build: PoB's stats down the side, and next to them six panes laid out side by side to fit the
-  window's width (gear, the passive tree, skills, the best next nodes, calcs and configuration), with borders
-  you can drag. The tree is drawn with the game's artwork and marked by what each node would add, and a node's
-  tooltip lists what allocating or removing it would change. Tree edits, the main skill and configuration
-  options can be changed, and the whole tree is ranked again after each change. How to run it, and what it
-  can't do yet: `app/README.md`.
+  for the build, made of seven panes (PoB's stats, gear, the passive tree, skills, the best next nodes, calcs
+  and configuration) laid out side by side to fit the window's width. Panes can be dragged into other boxes,
+  share a box as tabs, float, or pop out into windows of their own, and the arrangement is saved. The tree
+  is drawn with the game's artwork and marked by what each node would add, and a node's tooltip lists what
+  allocating or removing it would change. Tree edits, the main skill and configuration options can be
+  changed, and the whole tree is ranked again after each change. How to run it, and what it can't do yet:
+  `app/README.md`.
   Specs: `spec/System/TestEngineTree_spec.lua`, `spec/System/TestEngineSheet_spec.lua`, and
   `cargo test --release` in `app/`.
 
