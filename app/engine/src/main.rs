@@ -1,0 +1,270 @@
+//! pob-engine: PoB's node power from the command line, on every core.
+//!
+//!   pob-engine power <build.xml> [--stat Life] [--top 20] [--sort point|power] [--max-depth N] [--json]
+//!   pob-engine bench <build.xml> [--stat Life] [--engines 1,4,8] [--runs 5]
+//! Both take [--engines N] [--no-pin] [--in-process] [--pob <PoB checkout>].
+
+use pob_engine::{find_pob_root, physical_core_count, Error, NodePower, Pool, PoolConfig, PowerNode, PowerOptions, Result};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+const USAGE: &str = "\
+pob-engine: Path of Building's node power, calculated on every CPU core
+
+  pob-engine power <build.xml> [options]    list the passive nodes that give the most
+  pob-engine bench <build.xml> [options]    time node power with different numbers of engines
+
+Options:
+  --stat <name>      a stat of PoB's power report: Life, CombinedDPS, FullDPS, EnergyShield,
+                     TotalEHP, Mana, Spirit... Without it: PoB's combined offence/defence view
+  --top <n>          power: how many nodes to list (default 20)
+  --sort <how>       power: 'point' = best gain per passive point (default), 'power' = best single node
+  --max-depth <n>    only nodes at most n points away from your tree
+  --json             power: print every node as JSON instead of a table
+  --engines <n>      number of engines (default: one per physical core); bench takes a list: 1,4,8
+  --runs <n>         bench: timed runs per engine count (default 5)
+  --no-pin           don't keep each engine on its own physical core
+  --in-process       run the engines as threads of this program instead of child processes
+  --pob <folder>     the Path of Building checkout (default: found from the current folder, or POB_ROOT)
+";
+
+struct Args {
+    command: String,
+    build: PathBuf,
+    stat: Option<String>,
+    top: usize,
+    sort_by_power: bool,
+    max_depth: Option<u32>,
+    json: bool,
+    engines: Vec<usize>,
+    runs: usize,
+    pin: bool,
+    in_process: bool,
+    pob: Option<PathBuf>,
+}
+
+fn parse_args() -> Result<Args> {
+    let mut raw = std::env::args().skip(1);
+    let command = raw.next().ok_or_else(|| Error::new(USAGE))?;
+    if command == "--help" || command == "-h" || command == "help" {
+        return Err(Error::new(USAGE));
+    }
+    if command != "power" && command != "bench" {
+        return Err(Error::new(format!("unknown command '{command}'\n\n{USAGE}")));
+    }
+    let mut args = Args { command, build: PathBuf::new(), stat: None, top: 20, sort_by_power: false, max_depth: None, json: false, engines: Vec::new(), runs: 5, pin: true, in_process: false, pob: None };
+    let mut build = None;
+    while let Some(arg) = raw.next() {
+        let mut value = |name: &str| raw.next().ok_or_else(|| Error::new(format!("{name} needs a value")));
+        match arg.as_str() {
+            "--stat" => args.stat = Some(value("--stat")?),
+            "--top" => args.top = number(&value("--top")?, "--top")?,
+            "--sort" => {
+                args.sort_by_power = match value("--sort")?.as_str() {
+                    "power" => true,
+                    "point" => false,
+                    other => return Err(Error::new(format!("--sort takes 'point' or 'power', not '{other}'"))),
+                }
+            }
+            "--max-depth" => args.max_depth = Some(number(&value("--max-depth")?, "--max-depth")? as u32),
+            "--json" => args.json = true,
+            "--engines" => {
+                for part in value("--engines")?.split(',') {
+                    args.engines.push(number(part, "--engines")?);
+                }
+            }
+            "--runs" => args.runs = number(&value("--runs")?, "--runs")?.max(1),
+            "--no-pin" => args.pin = false,
+            "--in-process" => args.in_process = true,
+            "--pob" => args.pob = Some(PathBuf::from(value("--pob")?)),
+            other if other.starts_with("--") => return Err(Error::new(format!("unknown option '{other}'\n\n{USAGE}"))),
+            _ if build.is_none() => build = Some(PathBuf::from(arg)),
+            _ => return Err(Error::new(format!("unexpected argument '{arg}'"))),
+        }
+    }
+    let build = build.ok_or_else(|| Error::new("which build? Give the path of a build's XML file"))?;
+    // The pool changes the working directory, so pin the path down first
+    args.build = std::path::absolute(&build).map_err(|e| Error::new(format!("can't resolve {}: {e}", build.display())))?;
+    if !args.build.is_file() {
+        return Err(Error::new(format!("{} doesn't exist", args.build.display())));
+    }
+    Ok(args)
+}
+
+fn number(text: &str, name: &str) -> Result<usize> {
+    text.trim().parse().map_err(|_| Error::new(format!("{name} takes a whole number, not '{text}'")))
+}
+
+fn seconds(duration: Duration) -> String {
+    format!("{:.2} s", duration.as_secs_f64())
+}
+
+fn describe(summary: &Value) -> String {
+    let stat = |name: &str| summary["stats"][name].as_f64().unwrap_or(0.0);
+    format!(
+        "{} / {}, level {}, {} passives. Life {:.0}, energy shield {:.0}, DPS {:.0}",
+        summary["className"].as_str().unwrap_or("?"),
+        summary["ascendancy"].as_str().unwrap_or("no ascendancy"),
+        summary["level"].as_f64().unwrap_or(0.0),
+        summary["allocatedNodes"].as_f64().unwrap_or(0.0),
+        stat("Life"),
+        stat("EnergyShield"),
+        stat("CombinedDPS"),
+    )
+}
+
+/// Nodes worth taking: not allocated, reachable, not an ascendancy node, and with a gain.
+fn candidates(power: &NodePower, by_power: bool) -> Vec<&PowerNode> {
+    let score = |node: &PowerNode| if by_power { node.single_stat } else { node.per_point() };
+    let mut nodes: Vec<&PowerNode> = power
+        .nodes
+        .iter()
+        .filter(|node| !node.alloc && node.ascendancy.is_none() && node.distance.is_some_and(|d| d < 1000.0))
+        .filter(|node| score(node).is_some_and(|gain| gain > 0.0))
+        .collect();
+    nodes.sort_by(|a, b| score(b).partial_cmp(&score(a)).unwrap_or(std::cmp::Ordering::Equal));
+    nodes
+}
+
+fn run_power(args: &Args) -> Result<()> {
+    let mut config = PoolConfig::new(find_pob_root(args.pob.as_deref())?);
+    config.engines = args.engines.first().copied().unwrap_or(0);
+    config.pin = args.pin;
+    config.in_process = args.in_process;
+    config.idle_gc = false;
+    let pool = Pool::start(config)?;
+    let summary = pool.load_build_file(&args.build)?;
+    let options = PowerOptions { stat: args.stat.clone(), max_depth: args.max_depth };
+    let power = pool.node_power(&options)?;
+
+    if args.json {
+        let out = json!({ "summary": summary, "stat": args.stat, "nodes": power.nodes, "powerMax": power.power_max });
+        println!("{}", serde_json::to_string_pretty(&out).map_err(|e| Error::new(e.to_string()))?);
+        return Ok(());
+    }
+
+    println!("{}", describe(&summary));
+    println!(
+        "{} engines{} started in {}; power of {} nodes for {} in {}",
+        pool.len(),
+        if pool.pinned() { ", one per core" } else { "" },
+        seconds(pool.boot_time()),
+        power.nodes.len(),
+        args.stat.as_deref().unwrap_or("offence/defence"),
+        seconds(power.timing.plan + power.timing.run),
+    );
+    println!();
+
+    let nodes = candidates(&power, args.sort_by_power);
+    let name_width = nodes.iter().take(args.top).map(|node| node.name.as_deref().unwrap_or("?").chars().count()).max().unwrap_or(4).max(4);
+    if args.stat.is_some() {
+        println!("{:>3}  {:<name_width$}  {:<8}  {:>6}  {:>11}  {:>11}  {:>11}", "#", "Node", "Type", "Points", "Node alone", "Whole path", "Per point");
+        for (rank, node) in nodes.iter().take(args.top).enumerate() {
+            println!(
+                "{:>3}  {:<name_width$}  {:<8}  {:>6.0}  {:>+11.1}  {:>+11.1}  {:>+11.2}",
+                rank + 1,
+                node.name.as_deref().unwrap_or("?"),
+                node.kind.as_deref().unwrap_or(""),
+                node.distance.unwrap_or(0.0),
+                node.single_stat.unwrap_or(0.0),
+                node.path_power.unwrap_or(0.0),
+                node.per_point().unwrap_or(0.0),
+            );
+        }
+    } else {
+        println!("{:>3}  {:<name_width$}  {:<8}  {:>6}  {:>8}  {:>8}  {:>13}", "#", "Node", "Type", "Points", "DPS", "Defence", "DPS per point");
+        for (rank, node) in nodes.iter().take(args.top).enumerate() {
+            println!(
+                "{:>3}  {:<name_width$}  {:<8}  {:>6.0}  {:>+7.2}%  {:>+8.3}  {:>+12.2}%",
+                rank + 1,
+                node.name.as_deref().unwrap_or("?"),
+                node.kind.as_deref().unwrap_or(""),
+                node.distance.unwrap_or(0.0),
+                node.offence.unwrap_or(0.0) * 100.0,
+                node.defence.unwrap_or(0.0),
+                node.per_point().unwrap_or(0.0) * 100.0,
+            );
+        }
+    }
+    if nodes.is_empty() {
+        println!("No unallocated node improves this.");
+    }
+    Ok(())
+}
+
+fn run_bench(args: &Args) -> Result<()> {
+    let root = find_pob_root(args.pob.as_deref())?;
+    let counts = if args.engines.is_empty() { vec![1, physical_core_count()] } else { args.engines.clone() };
+    let options = PowerOptions { stat: args.stat.clone(), max_depth: args.max_depth };
+    println!("Node power for {}, {} timed runs per row{}", args.stat.as_deref().unwrap_or("offence/defence"), args.runs, if args.pin { ", engines pinned one per core" } else { ", engines not pinned" });
+    println!("Engines are {}", if args.in_process { "threads of this program" } else { "child processes" });
+    println!();
+    println!("{:>7}  {:>8}  {:>9}  {:>9}  {:>8}  {:>8}  {:>7}  {:>9}  {}", "engines", "start", "load", "first run", "best", "median", "speedup", "memory", "same numbers");
+
+    let mut reference: Option<(String, f64)> = None;
+    for count in counts {
+        let mut config = PoolConfig::new(&root);
+        config.engines = count;
+        config.pin = args.pin;
+        config.in_process = args.in_process;
+        config.idle_gc = false;
+        let pool = Pool::start(config)?;
+
+        let began = Instant::now();
+        let summary = pool.load_build_file(&args.build)?;
+        let load = began.elapsed();
+        if reference.is_none() {
+            println!("        {}", describe(&summary));
+        }
+
+        let first = pool.node_power(&options)?;
+        let first_time = first.timing.plan + first.timing.run;
+        let mut times = Vec::with_capacity(args.runs);
+        let mut memory = 0.0;
+        for _ in 0..args.runs {
+            // What a long-running app does between runs, while the user looks at the result
+            memory = pool.collect_garbage()?;
+            let power = pool.node_power(&options)?;
+            times.push((power.timing.plan + power.timing.run).as_secs_f64());
+        }
+        times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let best = times[0];
+        let median = times[times.len() / 2];
+
+        let numbers = serde_json::to_string(&first.nodes).map_err(|e| Error::new(e.to_string()))?;
+        let (same, baseline) = match &reference {
+            Some((expected, baseline)) => (if *expected == numbers { "yes" } else { "NO" }, *baseline),
+            None => ("(reference)", median),
+        };
+        println!(
+            "{:>7}  {:>8}  {:>9}  {:>9}  {:>6.2} s  {:>6.2} s  {:>6.1}x  {:>6.0} MB  {}",
+            pool.len(),
+            seconds(pool.boot_time()),
+            seconds(load),
+            seconds(first_time),
+            best,
+            median,
+            baseline / median,
+            memory,
+            same
+        );
+        if reference.is_none() {
+            reference = Some((numbers, median));
+        }
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    pob_engine::run_worker_if_requested();
+    let outcome = parse_args().and_then(|args| if args.command == "bench" { run_bench(&args) } else { run_power(&args) });
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}

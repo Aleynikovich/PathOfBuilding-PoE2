@@ -1,0 +1,19 @@
+[package]
+name = "pob-engine"
+version = "0.1.0"
+edition = "2021"
+description = "Runs Path of Building's Lua calculation code on several CPU cores at once"
+license = "MIT"
+publish = false
+
+[lib]
+name = "pob_engine"
+
+[[bin]]
+name = "pob-engine"
+path = "src/main.rs"
+
+[dependencies]
+libloading = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
