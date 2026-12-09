@@ -34,6 +34,11 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   stat deltas, diffs between snapshots and "branch from here". Snapshots are stored in
   `<user data>/LiveSync/characters/`. Design and hook list: `src/Ext/LiveSync/DESIGN.md`.
   Specs: `spec/System/TestLiveSync*_spec.lua`.
+- **Engine pool: node power on every core** (`src/Ext/Engine/`, `app/engine/`). Runs one copy of PoB per CPU
+  core, each working out a share of the passive tree, with upstream's calculation code unchanged. About 5 times
+  faster than PoB's own node power on an 8-core PC. For now it is a command-line program, `pob-engine`; the
+  PoB window doesn't use it. Usage, design and measurements: `app/README.md`.
+  Specs: `spec/System/TestEngineNodePower_spec.lua`, and `cargo test --release` in `app/`.
 
 ## Running the tests locally
 
