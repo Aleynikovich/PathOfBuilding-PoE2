@@ -36,9 +36,18 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   Specs: `spec/System/TestLiveSync*_spec.lua`.
 - **Engine pool: node power on every core** (`src/Ext/Engine/`, `app/engine/`). Runs one copy of PoB per CPU
   core, each working out a share of the passive tree, with upstream's calculation code unchanged. About 5 times
-  faster than PoB's own node power on an 8-core PC. For now it is a command-line program, `pob-engine`; the
-  PoB window doesn't use it. Usage, design and measurements: `app/README.md`.
-  Specs: `spec/System/TestEngineNodePower_spec.lua`, and `cargo test --release` in `app/`.
+  faster than PoB's own node power on an 8-core PC. It comes as a command-line program, `pob-engine`, and is
+  what the new window below runs on; PoB's own window doesn't use it. Usage, design and measurements:
+  `app/README.md`. Specs: `spec/System/TestEngineNodePower_spec.lua`, and `cargo test --release` in `app/`.
+- **A new window** (`app/src/`, `app/src-tauri/`). A separate program, `pob-app`, built with Tauri. One window
+  for the build: PoB's stats down the side, and next to them six panes laid out side by side to fit the
+  window's width (gear, the passive tree, skills, the best next nodes, calcs and configuration), with borders
+  you can drag. The tree is drawn with the game's artwork and marked by what each node would add, and a node's
+  tooltip lists what allocating or removing it would change. Tree edits, the main skill and configuration
+  options can be changed, and the whole tree is ranked again after each change. How to run it, and what it
+  can't do yet: `app/README.md`.
+  Specs: `spec/System/TestEngineTree_spec.lua`, `spec/System/TestEngineSheet_spec.lua`, and
+  `cargo test --release` in `app/`.
 
 ## Running the tests locally
 
