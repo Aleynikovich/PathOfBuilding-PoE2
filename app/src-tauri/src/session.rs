@@ -1,0 +1,282 @@
+//! The engine pool and the build it holds, shared by every command the window sends.
+
+use crate::builds;
+use pob_engine::{find_pob_root, Error, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, Result};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Instant;
+
+/// What the window shows while the engines start, and after.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    /// "starting", "ready" or "failed".
+    pub state: &'static str,
+    pub engines: usize,
+    pub pinned: bool,
+    pub boot_ms: u64,
+    pub error: Option<String>,
+    pub pob_root: Option<String>,
+    pub pob_version: Option<String>,
+}
+
+struct Loaded {
+    name: String,
+    xml: String,
+}
+
+struct Session {
+    pool: Pool,
+    build: Option<Loaded>,
+}
+
+/// A build that was just loaded into every engine.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opened {
+    pub name: String,
+    pub path: Option<String>,
+    pub summary: Value,
+    /// The whole passive tree: `src/Ext/Engine/Tree.lua`.
+    pub tree: Value,
+    /// The stats node power can rank by: `{ stat, label }`.
+    pub power_stats: Value,
+    /// Skill groups and equipped items: `src/Ext/Engine/Sheet.lua`.
+    pub sheet: Value,
+    pub load_ms: u64,
+}
+
+/// The build after an edit.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Edited {
+    pub summary: Value,
+    pub state: Value,
+    /// Skills, items, configuration and calcs as they are after the edit.
+    pub sheet: Value,
+    pub ms: u64,
+}
+
+/// One node's power. Name and position are in the tree the window already has.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PowerRow {
+    pub id: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub distance: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub single_stat: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path_power: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offence: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub defence: Option<f64>,
+}
+
+impl From<PowerNode> for PowerRow {
+    fn from(node: PowerNode) -> PowerRow {
+        PowerRow { id: node.id, distance: node.distance, single_stat: node.single_stat, path_power: node.path_power, offence: node.offence, defence: node.defence }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Power {
+    pub ticket: u64,
+    pub stat: Option<String>,
+    pub max_depth: Option<u32>,
+    pub nodes: Vec<PowerRow>,
+    pub power_max: PowerMax,
+    pub ms: u64,
+    pub engines: usize,
+}
+
+pub struct Shared {
+    status: Mutex<Status>,
+    /// None until the engines have started. Held for as long as a request runs, so that the
+    /// engines never work on two things at once.
+    session: Mutex<Option<Session>>,
+    /// Counts the node power requests. One that is still waiting when a newer arrives gives up.
+    power_requests: AtomicU64,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    // A panic in one command must not take the window down with it
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn millis(since: Instant) -> u64 {
+    since.elapsed().as_millis() as u64
+}
+
+fn not_ready() -> Error {
+    Error::new("the engines are still starting")
+}
+
+impl Shared {
+    pub fn new() -> Shared {
+        let status = Status { state: "starting", engines: 0, pinned: false, boot_ms: 0, error: None, pob_root: None, pob_version: None };
+        Shared { status: Mutex::new(status), session: Mutex::new(None), power_requests: AtomicU64::new(0) }
+    }
+
+    pub fn status(&self) -> Status {
+        lock(&self.status).clone()
+    }
+
+    /// The PoB checkout the engines run, once they have started.
+    pub fn pob_root(&self) -> Option<PathBuf> {
+        lock(&self.status).pob_root.as_ref().map(PathBuf::from)
+    }
+
+    /// Starts one engine per physical core (`POB_ENGINES` overrides the number) and waits
+    /// until PoB has loaded in all of them. Takes a few seconds; call it off the main thread.
+    pub fn start_engines(&self) -> Status {
+        let outcome = find_pob_root(None).and_then(|root| {
+            let mut config = PoolConfig::new(&root);
+            config.engines = std::env::var("POB_ENGINES").ok().and_then(|count| count.parse().ok()).unwrap_or(0);
+            let pool = Pool::start(config)?;
+            let version = pool.request(0, &json!({ "cmd": "ping" }))?["version"].as_str().map(str::to_string);
+            Ok((root, pool, version))
+        });
+        let status = match outcome {
+            Ok((root, pool, version)) => {
+                let status = Status {
+                    state: "ready",
+                    engines: pool.len(),
+                    pinned: pool.pinned(),
+                    boot_ms: pool.boot_time().as_millis() as u64,
+                    error: None,
+                    pob_root: Some(root.to_string_lossy().into_owned()),
+                    pob_version: version,
+                };
+                *lock(&self.session) = Some(Session { pool, build: None });
+                status
+            }
+            Err(error) => Status { state: "failed", engines: 0, pinned: false, boot_ms: 0, error: Some(error.to_string()), pob_root: None, pob_version: None },
+        };
+        *lock(&self.status) = status.clone();
+        status
+    }
+
+    fn load(&self, name: String, path: Option<String>, xml: String) -> Result<Opened> {
+        let mut guard = lock(&self.session);
+        let session = guard.as_mut().ok_or_else(not_ready)?;
+        let began = Instant::now();
+        // A build that fails to load leaves the engines with nothing usable
+        session.build = None;
+        let summary = session.pool.load_build(&xml, &name)?;
+        let load_ms = millis(began);
+        let mut tree = session.pool.request(0, &json!({ "cmd": "tree" }))?;
+        if let Some(fields) = tree.as_object_mut() {
+            fields.remove("ok");
+        }
+        let power_stats = session.pool.request(0, &json!({ "cmd": "power.stats" }))?["stats"].take();
+        let sheet = session.pool.request(0, &json!({ "cmd": "sheet" }))?["sheet"].take();
+        session.build = Some(Loaded { name: name.clone(), xml });
+        Ok(Opened { name, path, summary, tree, power_stats, sheet, load_ms })
+    }
+
+    pub fn open_file(&self, path: &Path) -> Result<Opened> {
+        let (name, xml) = builds::read_file(path)?;
+        self.load(name, Some(path.to_string_lossy().into_owned()), xml)
+    }
+
+    pub fn open_code(&self, pasted: &str) -> Result<Opened> {
+        self.load("Imported build".to_string(), None, builds::decode_code(pasted)?)
+    }
+
+    /// Loads the open build again as it was opened, dropping every edit.
+    pub fn reload(&self) -> Result<Edited> {
+        let mut guard = lock(&self.session);
+        let session = guard.as_mut().ok_or_else(not_ready)?;
+        let loaded = session.build.as_ref().ok_or_else(|| Error::new("no build is open"))?;
+        let began = Instant::now();
+        let summary = session.pool.load_build(&loaded.xml, &loaded.name)?;
+        let mut answer = session.pool.request(0, &json!({ "cmd": "sheet.state" }))?;
+        Ok(Edited { summary, state: answer["state"].take(), sheet: answer["sheet"].take(), ms: millis(began) })
+    }
+
+    /// Writes the open build, with its edits, to a build file that PoB can open. Returns
+    /// the path it was written to.
+    pub fn save_copy(&self, path: &Path) -> Result<String> {
+        let guard = lock(&self.session);
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        let answer = session.pool.request(0, &json!({ "cmd": "save" }))?;
+        let xml = answer["xml"].as_str().ok_or_else(|| Error::new("the engine answered without the build's XML"))?;
+        Ok(builds::write_file(path, xml)?.to_string_lossy().into_owned())
+    }
+
+    /// What allocating a passive node (or deallocating an allocated one) would change, as PoB's tree tooltip
+    /// says it: `tree.preview` in `src/Ext/Engine/Tree.lua`. Changes nothing, so one engine is enough.
+    pub fn preview_node(&self, id: u64) -> Result<Value> {
+        let guard = lock(&self.session);
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        Ok(session.pool.request(0, &json!({ "cmd": "tree.preview", "id": id }))?["preview"].take())
+    }
+
+    /// `op` is "alloc", "dealloc", "undo" or "redo".
+    pub fn edit(&self, op: &str, id: Option<u64>, attribute: Option<String>) -> Result<Edited> {
+        let cmd = match op {
+            "alloc" => "tree.alloc",
+            "dealloc" => "tree.dealloc",
+            "undo" => "tree.undo",
+            "redo" => "tree.redo",
+            other => return Err(Error::new(format!("unknown edit '{other}'"))),
+        };
+        self.edit_sheet(&json!({ "cmd": cmd, "id": id, "attribute": attribute }))
+    }
+
+    /// Makes a skill group the one the sidebar's numbers and node power are for.
+    pub fn set_main_skill(&self, index: u32) -> Result<Edited> {
+        self.edit_sheet(&json!({ "cmd": "skills.main", "index": index }))
+    }
+
+    /// Sets one option of PoB's Configuration tab: true or false, a number (or "" to empty the field), or the
+    /// number of the choice in a list.
+    pub fn set_config(&self, var: &str, value: Value) -> Result<Edited> {
+        self.edit_sheet(&json!({ "cmd": "config.set", "var": var, "value": value }))
+    }
+
+    /// An edit on every engine; answers with the build as it is afterwards.
+    fn edit_sheet(&self, request: &Value) -> Result<Edited> {
+        let mut guard = lock(&self.session);
+        let session = guard.as_mut().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        let began = Instant::now();
+        session.pool.edit(request)?;
+        // The item texts hold "removing this would give you" numbers, which differ in the last digits between
+        // engines, so the sheet is asked of one engine instead of compared across all
+        let mut answer = session.pool.request(0, &json!({ "cmd": "sheet.state" }))?;
+        Ok(Edited { summary: answer["summary"].take(), state: answer["state"].take(), sheet: answer["sheet"].take(), ms: millis(began) })
+    }
+
+    /// The power of every passive node for `stat` (None: PoB's combined offence/defence view).
+    /// Returns None when a newer request arrived while this one waited for the engines.
+    /// `ticket` is the caller's own name for the request and comes back with the answer.
+    pub fn node_power(&self, stat: Option<String>, max_depth: Option<u32>, ticket: u64) -> Result<Option<Power>> {
+        let arrival = self.power_requests.fetch_add(1, Ordering::SeqCst) + 1;
+        let guard = lock(&self.session);
+        if self.power_requests.load(Ordering::SeqCst) != arrival {
+            return Ok(None);
+        }
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        let began = Instant::now();
+        let power = session.pool.node_power(&PowerOptions { stat: stat.clone(), max_depth })?;
+        Ok(Some(Power { ticket, stat, max_depth, nodes: power.nodes.into_iter().map(PowerRow::from).collect(), power_max: power.power_max, ms: millis(began), engines: session.pool.len() }))
+    }
+}

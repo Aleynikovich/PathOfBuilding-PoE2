@@ -1,0 +1,189 @@
+/* The Calcs panel: PoB's Calcs tab, section by section. It fills the box it is given and scrolls its own list;
+   the filter stays above it. Each section has a 2 px rule in its own colour, from PoB. */
+
+.calc-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--panel);
+}
+
+.calc-bar {
+  flex: none;
+  display: flex;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.calc-filter {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.calc-list {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.calc-empty {
+  padding: 10px 12px;
+  color: var(--dim);
+}
+
+/* Sections ---------------------------------------------------------------------------------------------------- */
+
+.calc-section {
+  border-left: 2px solid var(--line-strong);
+  border-bottom: 1px solid var(--line);
+}
+
+/* The header stays at the top of the list while its section's rows scroll under it */
+.calc-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  background: var(--panel);
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  outline-offset: -1px;
+}
+
+.calc-head:hover {
+  background: var(--raised);
+}
+
+.calc-open .calc-head {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Points right when closed, down when open */
+.calc-chevron {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 1px;
+  border-right: 1.5px solid var(--faint);
+  border-bottom: 1.5px solid var(--faint);
+  transform: rotate(-45deg);
+}
+
+.calc-open .calc-chevron {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.calc-head:hover .calc-chevron {
+  border-color: var(--dim);
+}
+
+.calc-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calc-extra {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One value per row ------------------------------------------------------------------------------------------- */
+
+.calc-rows {
+  padding: 2px 0 4px;
+}
+
+.calc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 22px;
+  padding: 0 10px;
+}
+
+.calc-row:hover {
+  background: var(--raised);
+}
+
+.calc-row-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calc-row-value {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Several columns: a table that scrolls sideways inside its section when the panel is narrow ------------------- */
+
+.calc-table-wrap {
+  overflow-x: auto;
+  padding: 2px 0 4px;
+}
+
+.calc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-table td,
+.calc-table th {
+  height: 22px;
+  padding: 0 0 0 10px;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.calc-table td:last-child,
+.calc-table th:last-child {
+  padding-right: 10px;
+}
+
+.calc-table th {
+  color: var(--dim);
+  font-weight: 600;
+}
+
+/* The labels stay in view while the numbers scroll sideways */
+.calc-table .calc-cell-label {
+  position: sticky;
+  left: 0;
+  padding-right: 4px;
+  background: var(--panel);
+  color: var(--dim);
+  text-align: left;
+}
+
+.calc-table tr:not(.calc-heads):hover td {
+  background: var(--raised);
+}
