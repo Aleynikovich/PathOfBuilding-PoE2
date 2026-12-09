@@ -12,6 +12,9 @@
   "app": {
     "windows": [
       {
+        "label": "main",
+        "create": false,
+        "dragDropEnabled": false,
         "title": "Path of Building 2 (fork)",
         "width": 1600,
         "height": 960,

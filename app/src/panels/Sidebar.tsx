@@ -30,8 +30,7 @@ export function Sidebar({ summary, baseline, skills, busy, onMainSkill }: Props)
   const main = skills.find((group) => group.main);
   const dpsStat = (summary.stats.FullDPS ?? 0) > 0 ? "FullDPS" : "CombinedDPS";
   return (
-    <aside className="sheet">
-      <header className="pane-head"><h2 className="pane-title">Stats</h2></header>
+    <div className="sheet">
       <div className="headlines">
         <Headline label="DPS" stat={dpsStat} summary={summary} baseline={baseline} tone="big" />
         <Headline label="Life" stat="Life" summary={summary} baseline={baseline} tone="life" />
@@ -67,6 +66,6 @@ export function Sidebar({ summary, baseline, skills, busy, onMainSkill }: Props)
           {summary.warnings.map((line, index) => <li key={index}><PobText text={line} /></li>)}
         </ul>
       )}
-    </aside>
+    </div>
   );
 }

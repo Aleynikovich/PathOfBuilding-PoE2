@@ -203,16 +203,28 @@ export class TreeRenderer {
   private glide = 0;
   private drag: { x: number; y: number; moved: boolean } | null = null;
   private hovered: number | null = null;
-  private readonly observer: ResizeObserver;
+  /**
+   * The window the canvases are in. The tree's pane can be moved to a pop-out window, and animation frames,
+   * the pixel ratio and resize observers all belong to one window: those of the main window stop while it
+   * is minimised and don't see what happens in another.
+   */
+  private home: Window & typeof globalThis;
+  private observer: ResizeObserver;
+  /** The pixel ratio the canvases were last sized for; 0 until they have had a size. */
+  private ratio = 0;
+  private fitLater: (() => void) | null = null;
 
   /** `picture` gets the artwork, `overlay` (on top of it) the marks and the pointer. */
-  constructor(private readonly picture: HTMLCanvasElement, private readonly overlay: HTMLCanvasElement, loadArt: ArtLoader, private readonly callbacks: Callbacks) {
+  constructor(private readonly picture: HTMLCanvasElement, private readonly overlay: HTMLCanvasElement, private readonly loadArt: ArtLoader, private readonly callbacks: Callbacks) {
     this.ctx = overlay.getContext("2d")!;
     this.gl = picture.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
-    if (this.gl) this.setUp(this.gl, loadArt);
+    if (this.gl) this.setUp(this.gl);
     else callbacks.onProblem("This computer's web view has no WebGL 2, which the tree's artwork needs.");
+    picture.addEventListener("webglcontextlost", this.onContextLost);
+    picture.addEventListener("webglcontextrestored", this.onContextRestored);
 
-    this.observer = new ResizeObserver(() => this.resize());
+    this.home = overlay.ownerDocument.defaultView ?? window;
+    this.observer = new this.home.ResizeObserver(() => this.resize());
     this.observer.observe(overlay);
     overlay.addEventListener("pointerdown", this.onPointerDown);
     overlay.addEventListener("pointermove", this.onPointerMove);
@@ -223,7 +235,42 @@ export class TreeRenderer {
     this.resize();
   }
 
-  private setUp(gl: WebGL2RenderingContext, loadArt: ArtLoader): void {
+  /** Follows the canvases to the window they are in now. To be called when their pane has moved. */
+  rehome(): void {
+    const home = this.overlay.ownerDocument.defaultView ?? window;
+    if (home === this.home) return;
+    this.home.cancelAnimationFrame(this.frame);
+    this.home.cancelAnimationFrame(this.glide);
+    this.frame = this.glide = 0;
+    this.observer.disconnect();
+    this.home = home;
+    this.observer = new home.ResizeObserver(() => this.resize());
+    this.observer.observe(this.overlay);
+    this.drag = null;
+    this.setHovered(null);
+    this.resize();
+    this.invalidate();
+  }
+
+  /** The graphics card took everything back (a driver restart, a remote session, sleep): nothing of ours is left on it. */
+  private readonly onContextLost = (event: Event): void => {
+    // Without this the browser never gives the context back
+    event.preventDefault();
+    this.textures?.dispose();
+    this.textures = null;
+    this.program = null;
+    this.uniforms = null;
+    this.base = this.lit = null;
+  };
+
+  private readonly onContextRestored = (): void => {
+    if (!this.gl) return;
+    this.setUp(this.gl);
+    this.baseStale = this.litStale = true;
+    this.invalidate();
+  };
+
+  private setUp(gl: WebGL2RenderingContext): void {
     const compile = (type: number, source: string): WebGLShader => {
       const shader = gl.createShader(type)!;
       gl.shaderSource(shader, source);
@@ -244,15 +291,17 @@ export class TreeRenderer {
     };
     this.base = new Scene(gl, gl.createVertexArray()!);
     this.lit = new Scene(gl, gl.createVertexArray()!);
-    this.textures = new ArtTextures(gl, loadArt, () => this.invalidate(), (text) => this.callbacks.onProblem(text));
+    this.textures = new ArtTextures(gl, this.loadArt, () => this.invalidate(), (text) => this.callbacks.onProblem(text));
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
   destroy(): void {
     this.observer.disconnect();
-    cancelAnimationFrame(this.frame);
-    cancelAnimationFrame(this.glide);
+    this.home.cancelAnimationFrame(this.frame);
+    this.home.cancelAnimationFrame(this.glide);
+    this.picture.removeEventListener("webglcontextlost", this.onContextLost);
+    this.picture.removeEventListener("webglcontextrestored", this.onContextRestored);
     const overlay = this.overlay;
     overlay.removeEventListener("pointerdown", this.onPointerDown);
     overlay.removeEventListener("pointermove", this.onPointerMove);
@@ -288,6 +337,12 @@ export class TreeRenderer {
   /** Shows these nodes, or the whole drawn tree, with some room around them. */
   fit(ids?: Iterable<number>, animate = false): void {
     if (!this.model || !this.view) return;
+    if (this.ratio === 0) {
+      // The canvases have had no size yet (the pane is behind another tab): fitted when they get one
+      const kept = ids ? [...ids] : undefined;
+      this.fitLater = () => this.fit(kept);
+      return;
+    }
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     const include = (node: TreeNode | undefined) => {
       if (!node || !this.view!.visible.has(node.id)) return;
@@ -335,7 +390,7 @@ export class TreeRenderer {
   }
 
   private moveTo(x: number, y: number, scale: number, animate: boolean): void {
-    cancelAnimationFrame(this.glide);
+    this.home.cancelAnimationFrame(this.glide);
     if (!animate) {
       this.centerX = x;
       this.centerY = y;
@@ -354,27 +409,38 @@ export class TreeRenderer {
       this.centerY = fromY + (y - fromY) * eased;
       this.scale = fromScale * (scale / fromScale) ** eased;
       this.invalidate();
-      if (t < 1) this.glide = requestAnimationFrame(step);
+      if (t < 1) this.glide = this.home.requestAnimationFrame(step);
     };
-    this.glide = requestAnimationFrame(step);
+    this.glide = this.home.requestAnimationFrame(step);
   }
 
   private resize(): void {
     const box = this.overlay.getBoundingClientRect();
-    this.width = Math.max(1, box.width);
-    this.height = Math.max(1, box.height);
-    const ratio = window.devicePixelRatio || 1;
+    // Behind another tab the canvases have no size: the picture keeps the one it had
+    if (box.width < 1 || box.height < 1) return;
+    const ratio = this.home.devicePixelRatio || 1;
+    // Giving a canvas a size clears it and makes the card allocate anew, so only when something changed
+    if (box.width === this.width && box.height === this.height && ratio === this.ratio) return;
+    this.width = box.width;
+    this.height = box.height;
+    this.ratio = ratio;
     for (const canvas of [this.picture, this.overlay]) {
       canvas.width = Math.round(this.width * ratio);
       canvas.height = Math.round(this.height * ratio);
     }
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    this.invalidate();
+    const fit = this.fitLater;
+    this.fitLater = null;
+    fit?.();
+    // Drawn at once and not in the next frame: a cleared canvas would flicker while a border is dragged
+    this.home.cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.draw();
   }
 
   private invalidate(): void {
     if (this.frame) return;
-    this.frame = requestAnimationFrame(() => {
+    this.frame = this.home.requestAnimationFrame(() => {
       this.frame = 0;
       this.draw();
     });
@@ -417,12 +483,14 @@ export class TreeRenderer {
 
   private readonly onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0) return;
-    cancelAnimationFrame(this.glide);
+    this.home.cancelAnimationFrame(this.glide);
     this.overlay.setPointerCapture(event.pointerId);
     this.drag = { x: event.clientX, y: event.clientY, moved: false };
   };
 
   private readonly onPointerMove = (event: PointerEvent): void => {
+    // In case nobody said the pane went to another window
+    if (this.overlay.ownerDocument.defaultView !== this.home) this.rehome();
     if (this.drag) {
       const dx = event.clientX - this.drag.x, dy = event.clientY - this.drag.y;
       if (!this.drag.moved && Math.hypot(dx, dy) < 4) return;
@@ -455,7 +523,7 @@ export class TreeRenderer {
 
   private readonly onWheel = (event: WheelEvent): void => {
     event.preventDefault();
-    cancelAnimationFrame(this.glide);
+    this.home.cancelAnimationFrame(this.glide);
     const [x, y] = this.pointerAt(event);
     const before = this.scale;
     const scale = Math.min(MAX_SCALE, Math.max(this.minScale, before * Math.exp(-event.deltaY * 0.0015)));

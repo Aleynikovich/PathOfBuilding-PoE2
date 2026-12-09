@@ -1,0 +1,226 @@
+/* The dock the panes sit in (Workspace.tsx). dockview's own stylesheet does the mechanics; what shows is set
+   here, in the colours of styles.css. Nothing here may lean on an ancestor outside the dock: a pane that is
+   popped out lives in another window, under that window's <body>, with these rules copied over. */
+
+.dockview-theme-pob {
+  color-scheme: dark;
+
+  --dv-group-view-background-color: var(--bg);
+  --dv-tabs-and-actions-container-background-color: var(--panel);
+  --dv-tabs-and-actions-container-height: 30px;
+  --dv-tabs-and-actions-container-font-size: 13px;
+  --dv-tab-font-size: inherit;
+  --dv-tab-margin: 0;
+  --dv-tab-border-radius: 0px;
+  --dv-tab-close-icon-size: inherit;
+  --dv-tab-divider-color: transparent;
+  --dv-activegroup-visiblepanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--gold-bright);
+  --dv-activegroup-hiddenpanel-tab-color: var(--dim);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--gold-bright);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--dim);
+  --dv-tabs-container-scrollbar-color: #2a2a2e;
+  --dv-scrollbar-background-color: #2a2a2e;
+  --dv-icon-hover-background-color: var(--hover);
+
+  --dv-separator-border: var(--line);
+  --dv-paneview-header-border-color: var(--line);
+  --dv-paneview-active-outline-color: var(--gold);
+  --dv-border-radius: 0px;
+  --dv-spacing-padding: 0px;
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--gold);
+  --dv-active-sash-transition-duration: 0.1s;
+  --dv-active-sash-transition-delay: 0.15s;
+  --dv-sash-border-radius: 0px;
+
+  --dv-drag-over-background-color: rgba(201, 166, 107, 0.14);
+  --dv-drag-over-border-color: var(--gold);
+  --dv-drag-over-border: 1px solid var(--gold);
+  --dv-edge-dock-indicator-color: var(--gold);
+  --dv-edge-drop-strip-size: 8px;
+  --dv-overlay-z-index: 25;
+
+  --dv-floating-box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  --dv-floating-border: 1px solid var(--line-strong);
+  --dv-floating-group-border: none;
+  --dv-floating-group-dragging-opacity: 0.6;
+  --dv-floating-titlebar-height: 12px;
+  --dv-floating-titlebar-background-color: var(--raised);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--line);
+
+  --dv-dropdown-border-radius: 2px;
+  --dv-context-menu-background-color: var(--panel);
+  --dv-context-menu-color: var(--text);
+
+  /* Tabs aren't grouped by colour here; the dock still asks for these */
+  --dv-tab-group-color-grey: #5f6368;
+  --dv-tab-group-color-blue: #1a73e8;
+  --dv-tab-group-color-red: #d93025;
+  --dv-tab-group-color-yellow: #f9ab00;
+  --dv-tab-group-color-green: #188038;
+  --dv-tab-group-color-pink: #d01884;
+  --dv-tab-group-color-purple: #a142f4;
+  --dv-tab-group-color-cyan: #007b83;
+  --dv-tab-group-color-orange: #e8710a;
+  --dv-tab-group-chip-padding: 4px 8px;
+  --dv-tab-group-chip-border-radius: 2px;
+  --dv-tab-group-chip-font-size: 11px;
+  --dv-tab-group-line-height: 2px;
+  --dv-tab-group-line-opacity: 0.6;
+}
+
+/* The header of a box: its tabs on the left, what can be done with it on the right */
+
+.dockview-theme-pob .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Tabs that don't fit are reached from the overflow list at the end of the strip, not by a scrollbar under it */
+.dockview-theme-pob .dv-tabs-container {
+  scrollbar-width: none;
+}
+
+.dockview-theme-pob .dv-tab {
+  padding: 0;
+  outline: none;
+}
+
+.dock-tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  padding: 0 4px 0 12px;
+  border-bottom: 2px solid transparent;
+  font: 600 13px var(--title);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.dv-tab:hover .dock-tab {
+  color: var(--text);
+  background: var(--raised);
+}
+
+.dv-active-tab .dock-tab,
+.dv-active-tab:hover .dock-tab {
+  color: var(--gold-bright);
+  border-bottom-color: var(--gold);
+}
+
+/* A box with one pane has a title, not a tab */
+.dv-tabs-container:not(:has(.dv-tab ~ .dv-tab)) .dock-tab,
+.dv-tabs-container:not(:has(.dv-tab ~ .dv-tab)) .dv-tab:hover .dock-tab {
+  color: var(--text);
+  background: none;
+  border-bottom-color: transparent;
+}
+
+.dock-icon {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  color: var(--faint);
+  font: 13px/1 var(--font);
+}
+
+.dock-icon:hover,
+.dock-icon.on {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.dock-svg {
+  display: block;
+}
+
+.dock-close {
+  width: 18px;
+  height: 18px;
+  opacity: 0;
+}
+
+.dock-close .dock-svg {
+  width: 10px;
+  height: 10px;
+}
+
+.dv-tab:hover .dock-close,
+.dock-close:focus-visible {
+  opacity: 1;
+}
+
+.dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+  padding-right: 4px;
+}
+
+.dock-actions .pane-aside {
+  padding: 0 8px;
+}
+
+/* The lists that open under a header button. Fixed to the window they are in, which may be a pop-out. */
+
+.dock-menu-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.dock-menu {
+  position: fixed;
+  z-index: 1001;
+  display: grid;
+  min-width: 190px;
+  padding: 4px 0;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+.dock-menu button {
+  padding: 5px 14px;
+  background: none;
+  border: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.dock-menu button:hover {
+  background: var(--hover);
+  color: var(--gold-bright);
+}
+
+.dock-empty {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  padding: 40px;
+  color: var(--dim);
+  text-align: center;
+}
+
+/* A pane that floats over the others */
+.dockview-theme-pob .dv-resize-container {
+  border: 1px solid var(--line-strong);
+}
+
+/* The page of a pop-out window is ours to fill */
+.dv-popout-window {
+  background: var(--bg);
+  color: var(--text);
+}

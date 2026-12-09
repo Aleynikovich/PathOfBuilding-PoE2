@@ -1,257 +1,572 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-
-export type PaneId = "gear" | "tree" | "skills" | "power" | "calcs" | "config";
+import {
+  DockviewReact,
+  type DockviewApi,
+  type DockviewGroupPanel,
+  type DockviewReadyEvent,
+  type DockviewTheme,
+  type IDockviewHeaderActionsProps,
+  type IDockviewPanelHeaderProps,
+  type IDockviewPanelProps,
+  type SerializedDockview,
+} from "dockview-react";
+import "dockview-react/dist/styles/dockview.css";
+import { createContext, forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { api as backend } from "../api";
+import "./dock.css";
+import { MIN_HEIGHT, MIN_TREE, MIN_WIDTH, PANES, PANE_COMPONENT, PANE_TITLE, defaultLayout, defaultWidth, forgetLayout, layoutName, loadLayout, neighbour, popoutId, popoutUrl, saveLayout, type PaneId } from "./layout";
 
 export interface Pane {
-  title: string;
-  /** Shown at the right end of the pane's header. */
+  /** Shown at the right end of the header of the box the pane is in front of. */
   aside?: ReactNode;
   body: ReactNode;
 }
 
-interface Column {
-  id: string;
-  /** Pixels to start with; null for the column that takes what is left. */
-  width: number | null;
-  /** The panes of the column's upper (or only) box. More than one share it as tabs. */
-  top: PaneId[];
-  bottom?: PaneId[];
-  /** Height of the lower box to start with. */
-  bottomHeight?: number;
+export interface WorkspaceHandle {
+  /** Closes the pane, or puts it back where it was to start with. */
+  toggle(pane: PaneId): void;
+  /** Back to the arrangement the app comes with. */
+  reset(): void;
 }
 
-interface Layout {
-  name: string;
-  /** Used when the workspace is at least this wide. */
-  from: number;
-  columns: Column[];
+interface Props {
+  panes: Record<PaneId, Pane>;
+  /** Which panes are in the workspace, in front or behind a tab. */
+  onOpen(open: ReadonlySet<PaneId>): void;
+  /** The windows the workspace has panes in: the main one, then the pop-outs. */
+  onWindows(windows: Window[]): void;
+  /** A pane went to another box or another window. */
+  onMoved(): void;
 }
 
-/**
- * Widest first. On a wide screen every part of the build has its own box; with less room, parts share a box
- * as tabs. The tree always has a box of its own.
- */
-const LAYOUTS: Layout[] = [
-  {
-    name: "ultra",
-    from: 3900,
-    columns: [
-      { id: "gear", width: 430, top: ["gear"] },
-      { id: "skills", width: 380, top: ["skills"] },
-      { id: "tree", width: null, top: ["tree"] },
-      { id: "power", width: 360, top: ["power"] },
-      { id: "calcs", width: 560, top: ["calcs"] },
-      { id: "config", width: 460, top: ["config"] },
-    ],
-  },
-  {
-    name: "wide",
-    from: 2700,
-    columns: [
-      { id: "gear", width: 400, top: ["gear"] },
-      { id: "tree", width: null, top: ["tree"], bottom: ["skills"], bottomHeight: 270 },
-      { id: "power", width: 348, top: ["power"] },
-      { id: "calcs", width: 430, top: ["calcs"] },
-      { id: "config", width: 430, top: ["config"] },
-    ],
-  },
-  {
-    name: "large",
-    from: 2000,
-    columns: [
-      { id: "gear", width: 390, top: ["gear"] },
-      { id: "tree", width: null, top: ["tree"], bottom: ["skills"], bottomHeight: 250 },
-      { id: "power", width: 348, top: ["power"] },
-      { id: "calcs", width: 420, top: ["calcs"], bottom: ["config"], bottomHeight: 520 },
-    ],
-  },
-  {
-    name: "desk",
-    from: 1500,
-    columns: [
-      { id: "gear", width: 360, top: ["gear", "skills"] },
-      { id: "tree", width: null, top: ["tree"] },
-      { id: "side", width: 380, top: ["power", "calcs", "config"] },
-    ],
-  },
-  {
-    name: "small",
-    from: 0,
-    columns: [
-      { id: "tree", width: null, top: ["tree"] },
-      { id: "side", width: 380, top: ["power", "gear", "skills", "calcs", "config"] },
-    ],
-  },
-];
-
-const PANES: PaneId[] = ["gear", "tree", "skills", "power", "calcs", "config"];
-const SIZES_KEY = "pob.workspace";
-const MIN_WIDTH = 260;
-const MIN_TREE = 320;
-const MIN_HEIGHT = 110;
-
-interface Box {
-  key: string;
-  panes: PaneId[];
-  lower: boolean;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+interface Shared {
+  panes: Record<PaneId, Pane>;
+  open: ReadonlySet<PaneId>;
+  /** Changes whenever a box is maximised or restored. */
+  maximised: number;
+  /** Puts a closed pane back: as a tab of this box, or else where it was to start with. */
+  add(pane: PaneId, group?: DockviewGroupPanel): void;
+  popOut(group: DockviewGroupPanel): void;
+  float(group: DockviewGroupPanel): void;
+  /** From floating or a pop-out back into the main window's grid, at the right. */
+  dock(group: DockviewGroupPanel): void;
+  /** One pane, or with no pane every pane of the box. */
+  close(group: DockviewGroupPanel, pane?: PaneId): void;
 }
 
-/** A border between two boxes that can be dragged. */
-interface Split {
-  key: string;
-  across: boolean;
-  left: number;
-  top: number;
-  length: number;
-  /** Which size dragging changes, what it is now, and whether dragging right or down grows it. */
-  size: string;
-  now: number;
-  grows: boolean;
-  min: number;
-  max: number;
-}
+const SharedContext = createContext<Shared | null>(null);
 
-function loadSizes(): Record<string, number> {
-  try {
-    return JSON.parse(localStorage.getItem(SIZES_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-}
+/** The look comes from dock.css alone; this only names the class it hangs on. */
+const THEME: DockviewTheme = { name: "pob", className: "dockview-theme-pob", colorScheme: "dark", gap: 0, dndOverlayMounting: "relative", dndPanelOverlay: "content" };
 
-const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
+/** The header's icons, drawn on a 12-pixel grid in the colour of the text around them. */
+const ICONS = {
+  close: "M3 3l6 6M9 3l-6 6",
+  add: "M6 2.5v7M2.5 6h7",
+  more: "M2.5 6h.01M6 6h.01M9.5 6h.01",
+  maximise: "M2.5 2.5h7v7h-7z",
+  restore: "M4.5 2.5h5v5M2.5 4.5h5v5h-5z",
+};
 
-/** Where every box and border is, for a workspace of this size. */
-function arrange(layout: Layout, sizes: Record<string, number>, width: number, height: number): { boxes: Box[]; splits: Split[] } {
-  const fixed = layout.columns.filter((column) => column.width !== null);
-  // What the fixed columns may take together, leaving the tree its minimum
-  const room = Math.max(width - MIN_TREE, fixed.length * MIN_WIDTH);
-  const wanted = fixed.map((column) => clamp(sizes[`${layout.name}.${column.id}`] ?? column.width!, MIN_WIDTH, 900));
-  const squeeze = Math.min(1, room / wanted.reduce((sum, value) => sum + value, 0));
-  const widths = new Map(fixed.map((column, index) => [column.id, Math.max(MIN_WIDTH, Math.floor(wanted[index] * squeeze))]));
-  const taken = [...widths.values()].reduce((sum, value) => sum + value, 0);
-  const flexible = layout.columns.findIndex((column) => column.width === null);
-
-  const boxes: Box[] = [];
-  const splits: Split[] = [];
-  let left = 0;
-  layout.columns.forEach((column, index) => {
-    const columnWidth = widths.get(column.id) ?? Math.max(MIN_TREE, width - taken);
-    const key = `${layout.name}.${column.id}`;
-    let lowerHeight = 0;
-    if (column.bottom) {
-      lowerHeight = clamp(sizes[`${key}.bottom`] ?? column.bottomHeight ?? 240, MIN_HEIGHT, height - 160);
-      boxes.push({ key: `${key}.bottom`, panes: column.bottom, lower: true, left, top: height - lowerHeight, width: columnWidth, height: lowerHeight });
-      splits.push({ key: `${key}.bottom`, across: true, left, top: height - lowerHeight, length: columnWidth, size: `${key}.bottom`, now: lowerHeight, grows: false, min: MIN_HEIGHT, max: height - 160 });
-    }
-    boxes.push({ key: `${key}.top`, panes: column.top, lower: false, left, top: 0, width: columnWidth, height: height - lowerHeight });
-
-    // The border to the next column changes the one that is further from the tree, which takes up the
-    // difference: that way the border stays under the pointer
-    const next = layout.columns[index + 1];
-    if (next) {
-      const own = index < flexible ? column : next;
-      const ownWidth = widths.get(own.id)!;
-      splits.push({ key, across: false, left: left + columnWidth, top: 0, length: height, size: `${layout.name}.${own.id}`, now: ownWidth, grows: own === column, min: MIN_WIDTH, max: ownWidth + Math.max(0, width - taken - MIN_TREE) });
-    }
-    left += columnWidth;
-  });
-  return { boxes, splits };
-}
-
-/**
- * The build's parts side by side: each in a box with a header, the boxes arranged for the width at hand,
- * every border between them draggable. A pane keeps its place in the page whatever box it is in, so it is
- * never built anew when the arrangement changes.
- */
-export function Workspace({ panes }: { panes: Record<PaneId, Pane> }) {
-  const root = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const [sizes, setSizes] = useState(loadSizes);
-  /** The tab in front, for every box that holds several panes. */
-  const [front, setFront] = useState<Record<string, PaneId>>({});
-  const [dragging, setDragging] = useState<string | null>(null);
-
-  useEffect(() => {
-    const element = root.current!;
-    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight });
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    measure();
-    return () => observer.disconnect();
-  }, []);
-
-  const layout = useMemo(() => LAYOUTS.find((entry) => (size?.width ?? 0) >= entry.from) ?? LAYOUTS[LAYOUTS.length - 1], [size?.width]);
-  const { boxes, splits } = useMemo(() => (size ? arrange(layout, sizes, size.width, size.height) : { boxes: [], splits: [] }), [layout, sizes, size]);
-
-  const drag = (split: Split) => (event: PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const handle = event.currentTarget;
-    handle.setPointerCapture(event.pointerId);
-    const start = split.across ? event.clientY : event.clientX;
-    let latest = sizes;
-    setDragging(split.key);
-    const move = (moved: globalThis.PointerEvent) => {
-      const delta = (split.across ? moved.clientY : moved.clientX) - start;
-      latest = { ...latest, [split.size]: clamp(split.now + (split.grows ? delta : -delta), split.min, split.max) };
-      setSizes(latest);
-    };
-    const stop = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", stop);
-      handle.removeEventListener("pointercancel", stop);
-      setDragging(null);
-      localStorage.setItem(SIZES_KEY, JSON.stringify(latest));
-    };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", stop);
-    handle.addEventListener("pointercancel", stop);
-  };
-
+function Icon({ name }: { name: keyof typeof ICONS }) {
   return (
-    <div className={dragging ? "workspace dragging" : "workspace"} ref={root}>
-      {PANES.map((id) => {
-        const box = boxes.find((entry) => entry.panes.includes(id));
-        if (!box) return <section key={id} className="pane" hidden />;
-        const shown = (front[box.key] ?? box.panes[0]) === id;
-        return (
-          <section key={id} className={box.lower ? "pane lower" : "pane"} hidden={!shown} style={{ left: box.left, top: box.top, width: box.width, height: box.height }}>
-            <header className="pane-head">
-              {box.panes.length > 1 ? (
-                <div className="pane-tabs" role="tablist">
-                  {box.panes.map((other) => (
-                    <button key={other} role="tab" aria-selected={other === id} className={other === id ? "pane-tab on" : "pane-tab"} onClick={() => setFront((current) => ({ ...current, [box.key]: other }))}>
-                      {panes[other].title}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <h2 className="pane-title">{panes[id].title}</h2>
-              )}
-              {panes[id].aside && <div className="pane-aside">{panes[id].aside}</div>}
-            </header>
-            <div className="pane-body">{panes[id].body}</div>
-          </section>
-        );
-      })}
-      {splits.map((split) => (
-        <div
-          key={split.key}
-          className={`split ${split.across ? "split-y" : "split-x"}${dragging === split.key ? " on" : ""}`}
-          style={split.across ? { left: split.left, top: split.top, width: split.length } : { left: split.left, top: split.top, height: split.length }}
-          onPointerDown={drag(split)}
-          onDoubleClick={() => setSizes((current) => {
-            // Back to the size the arrangement comes with
-            const { [split.size]: _, ...rest } = current;
-            localStorage.setItem(SIZES_KEY, JSON.stringify(rest));
-            return rest;
-          })}
-        />
-      ))}
+    <svg className="dock-svg" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+      <path d={ICONS[name]} fill="none" stroke="currentColor" strokeWidth={name === "more" ? 2 : 1.2} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function PaneBody({ api }: IDockviewPanelProps) {
+  const shared = useContext(SharedContext);
+  return <div className="pane-body">{shared?.panes[api.id as PaneId]?.body}</div>;
+}
+
+function PaneTab({ api }: IDockviewPanelHeaderProps) {
+  const shared = useContext(SharedContext);
+  const close = () => (shared ? shared.close(api.group, api.id as PaneId) : api.close());
+  return (
+    <div
+      className="dock-tab"
+      onAuxClick={(event) => {
+        if (event.button === 1) close();
+      }}
+    >
+      <span>{api.title}</span>
+      <button
+        className="dock-icon dock-close"
+        title="Close (add it back from Layout)"
+        aria-label={`Close ${api.title}`}
+        // Not the start of dragging the tab
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          close();
+        }}
+      >
+        <Icon name="close" />
+      </button>
     </div>
   );
 }
+
+interface MenuItem {
+  label: string;
+  action(): void;
+}
+
+/** A button that opens a short list under it, in whichever window the button is. */
+function MenuButton({ label, title, items }: { label: ReactNode; title: string; items: MenuItem[] }) {
+  const [at, setAt] = useState<{ body: HTMLElement; top: number; right: number } | null>(null);
+  const toggle = (event: MouseEvent<HTMLButtonElement>) => {
+    if (at) return setAt(null);
+    const button = event.currentTarget;
+    const box = button.getBoundingClientRect();
+    const page = button.ownerDocument;
+    setAt({ body: page.body, top: box.bottom + 2, right: Math.max(4, page.documentElement.clientWidth - box.right) });
+  };
+  return (
+    <>
+      <button className={at ? "dock-icon on" : "dock-icon"} title={title} aria-label={title} aria-expanded={at !== null} onClick={toggle}>
+        {label}
+      </button>
+      {at &&
+        createPortal(
+          <>
+            <div className="dock-menu-scrim" onPointerDown={() => setAt(null)} />
+            <div className="dock-menu" role="menu" style={{ top: at.top, right: at.right }}>
+              {items.map((item) => (
+                <button
+                  key={item.label}
+                  role="menuitem"
+                  onClick={() => {
+                    setAt(null);
+                    item.action();
+                  }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </>,
+          at.body,
+        )}
+    </>
+  );
+}
+
+/** The right end of a box's header: what the pane in front has to say, and what can be done with the box. */
+function BoxActions({ api, group, activePanel, panels }: IDockviewHeaderActionsProps) {
+  const shared = useContext(SharedContext);
+  if (!shared) return null;
+  const closed = PANES.filter((pane) => !shared.open.has(pane));
+  const where = api.location.type;
+  const more: MenuItem[] = [];
+  if (where !== "popout") more.push({ label: "Pop out to a window", action: () => shared.popOut(group) });
+  if (where === "grid") more.push({ label: "Float over the others", action: () => shared.float(group) });
+  if (where !== "grid") more.push({ label: "Dock in the main window", action: () => shared.dock(group) });
+  more.push({ label: panels.length > 1 ? "Close these tabs" : "Close", action: () => shared.close(group) });
+  const maximised = api.isMaximized();
+  return (
+    <div className="dock-actions">
+      {activePanel && shared.panes[activePanel.id as PaneId]?.aside && <div className="pane-aside">{shared.panes[activePanel.id as PaneId].aside}</div>}
+      {closed.length > 0 && <MenuButton label={<Icon name="add" />} title="Add a closed pane here, as a tab" items={closed.map((pane) => ({ label: PANE_TITLE[pane], action: () => shared.add(pane, group) }))} />}
+      <MenuButton label={<Icon name="more" />} title="Pop out, float or close" items={more} />
+      {where === "grid" && (
+        <button className={maximised ? "dock-icon on" : "dock-icon"} title={maximised ? "Back to its place" : "Fill the window"} aria-label={maximised ? "Restore" : "Maximise"} onClick={() => (maximised ? api.exitMaximized() : api.maximize())}>
+          <Icon name={maximised ? "restore" : "maximise"} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Empty() {
+  return <div className="dock-empty">Every pane is closed. Open one from Layout, in the bar at the top.</div>;
+}
+
+const COMPONENTS = { [PANE_COMPONENT]: PaneBody };
+
+/*
+ * The dock opens a pop-out with window.open and closes it with the page's window.close(), which takes away only
+ * the web view and leaves an empty window; the app closing the window on top of that hung it once. So the app
+ * alone closes a pop-out, from the moment it is opened: also one the dock gives up on before it has loaded.
+ * (The window object window.open returns stays the same when the pop-out's page loads.)
+ * Each pop-out also gets a window name of its own: the dock names them after a box, and a name that is still in
+ * use would load the new page into that window instead, taking away the pane that is in it.
+ */
+const NATIVE_OPEN = Symbol.for("pob.nativeOpen");
+const host = window as Window & { [NATIVE_OPEN]?: typeof window.open };
+if (!host[NATIVE_OPEN]) {
+  const open = (host[NATIVE_OPEN] = window.open);
+  window.open = (url, target, features) => {
+    const id = url === undefined ? null : popoutId(String(url));
+    const opened = open.call(window, url, id ? `popout-${id}` : target, features);
+    if (opened && id) opened.close = () => void backend.closePopout(id);
+    return opened;
+  };
+}
+
+/** Where a box is in the grid, told by a box next to it, so that it can go back there. */
+interface Place {
+  next: DockviewGroupPanel;
+  position: "top" | "bottom" | "left" | "right";
+  /** Of a box that shares its column. */
+  height?: number;
+}
+
+function placeOf(group: DockviewGroupPanel, groups: DockviewGroupPanel[]): Place | undefined {
+  const rect = (box: DockviewGroupPanel) => box.element.getBoundingClientRect();
+  const near = (a: number, b: number) => Math.abs(a - b) < 2;
+  const box = rect(group);
+  const others = groups.filter((other) => other !== group && other.api.location.type === "grid" && other.width > 0 && other.height > 0);
+  // Sharing a column: under the box above it, or else over the one below
+  const column = others.filter((other) => near(rect(other).left, box.left) && near(rect(other).width, box.width));
+  const above = column.find((other) => near(rect(other).bottom, box.top));
+  if (above) return { next: above, position: "bottom", height: box.height };
+  const below = column.find((other) => near(rect(other).top, box.bottom));
+  if (below) return { next: below, position: "top", height: box.height };
+  // A column of its own: beside a neighbouring column that is a single box too (beside a box that shares its
+  // column, the dock would split that box)
+  const whole = others.filter((other) => near(rect(other).top, box.top) && near(rect(other).height, box.height));
+  const left = whole.find((other) => near(rect(other).right, box.left));
+  if (left) return { next: left, position: "right" };
+  const right = whole.find((other) => near(rect(other).left, box.right));
+  return right ? { next: right, position: "left" } : undefined;
+}
+
+/**
+ * The build's parts as panes in a dock: side by side, each resizable, movable to another box as a tab, closable,
+ * floating over the rest, maximised, or in a window of its own. The arrangement is the app's own until the user
+ * changes it; from then on it is theirs and kept between sessions.
+ */
+export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({ panes, onOpen, onWindows, onMoved }, ref) {
+  const root = useRef<HTMLDivElement>(null);
+  const dock = useRef<DockviewApi | null>(null);
+  const [open, setOpen] = useState<ReadonlySet<PaneId>>(() => new Set(PANES));
+  const [maximised, setMaximised] = useState(0);
+
+  /** The user has arranged the panes themselves: the arrangement no longer follows the width of the window. */
+  const custom = useRef(false);
+  /** Which of the app's own arrangements is in place. */
+  const arrangement = useRef<string | null>(null);
+  /** Counts our own changes to the dock that are still being reported: those aren't the user's. */
+  const quiet = useRef(0);
+  const leaving = useRef(false);
+  /** The width each pane's column had when it left the grid (closed, floated), for when it comes back. */
+  const leftAt = useRef(new Map<string, number>());
+  /** Where each floating box was in the grid. */
+  const floatedFrom = useRef(new WeakMap<DockviewGroupPanel, Place>());
+  /** A change of ours that looks after the widths itself is being made. */
+  const minding = useRef(0);
+  const handlers = useRef({ onOpen, onWindows, onMoved });
+  handlers.current = { onOpen, onWindows, onMoved };
+
+  /** Runs a change of our own. The dock reports changes a moment later, all at once. */
+  const quietly = useCallback((change: () => void) => {
+    quiet.current += 1;
+    try {
+      change();
+    } finally {
+      setTimeout(() => (quiet.current -= 1), 0);
+    }
+  }, []);
+
+  /**
+   * Runs a change that takes a box out of the grid or puts one in, and gives the room it frees or takes to the
+   * tree: the dock would share it out over every column, so a column of stats would grow to twice its width.
+   * `arriving` are new boxes, which get the width they would have to start with. So does every box when the
+   * tree comes back into the grid (without it, the others had shared out its room), and with `fresh`.
+   * A change that returns a promise has happened when the promise settles (a pop-out once its window is open).
+   */
+  const keepingWidths = useCallback((change: () => unknown, arriving?: () => (DockviewGroupPanel | undefined)[], fresh = false) => {
+    const api = dock.current;
+    if (!api) return void change();
+    const column = (group: DockviewGroupPanel) => Math.round(group.element.getBoundingClientRect().left);
+    const treeInGrid = () => {
+      const tree = api.getPanel("tree")?.group;
+      return tree?.api.location.type === "grid" ? tree : null;
+    };
+    const inTreeColumn = (group: DockviewGroupPanel) => {
+      const tree = treeInGrid();
+      return !!tree && (group === tree || column(group) === column(tree));
+    };
+    const inGrid = () => api.groups.filter((group) => group.api.location.type === "grid" && group.width > 0 && !inTreeColumn(group));
+    const widths = new Map(treeInGrid() && !fresh ? inGrid().map((group) => [group, group.width]) : []);
+    const members = new Map([...widths.keys()].map((group) => [group, group.panels.map((panel) => panel.id)]));
+    // The places that boxes in pop-out windows left: hidden, and shown again when the box comes back
+    const places = new Set(api.groups.filter((group) => group.api.location.type === "grid" && group.width === 0));
+    const settle = () => {
+      if (!treeInGrid()) return;
+      const staying = new Set(inGrid());
+      for (const [group, panes] of members) if (!staying.has(group)) for (const pane of panes) leftAt.current.set(pane, widths.get(group)!);
+      const coming = new Set(arriving?.());
+      // A box coming back gets the width it had when it left; one that wasn't there, the width it starts with
+      const natural = (group: DockviewGroupPanel) => {
+        const pane = group.activePanel?.id ?? "";
+        return (!fresh && leftAt.current.get(pane)) || defaultWidth(pane as PaneId);
+      };
+      // One width per column, from a box that was there before if there is one: boxes stacked in a column would
+      // each ask for their own
+      const columns = new Map<number, DockviewGroupPanel>();
+      for (const group of inGrid()) {
+        const first = columns.get(column(group));
+        if (!first || (!widths.has(first) && widths.has(group))) columns.set(column(group), group);
+      }
+      // A box that was in the grid keeps its width, and so does one coming back to the place it left (from a
+      // pop-out), which the dock gives the width it had
+      const kept = (group: DockviewGroupPanel) => widths.get(group) ?? (places.has(group) ? group.width : undefined);
+      const targets = [...columns.values()].map((group) => [group, (!fresh && !coming.has(group) && kept(group)) || natural(group)] as const);
+      // When they don't all fit, the tree keeps a third of the window (every first arrangement gives it more) and
+      // the others give up the same share each
+      const room = api.width - Math.max(MIN_TREE, Math.round(api.width / 3));
+      const wanted = targets.reduce((sum, [, width]) => sum + width, 0);
+      const squeeze = wanted > room ? room / wanted : 1;
+      // Each of the other columns is held at its width for a moment, so all the room that is left goes to the
+      // tree's column (the dock would give it to the last column), then let go to be resized again
+      for (const [group, width] of targets) {
+        const held = Math.max(MIN_WIDTH, Math.floor(width * squeeze));
+        group.api.setConstraints({ minimumWidth: held, maximumWidth: held });
+      }
+      for (const [group] of targets) group.api.setConstraints({ minimumWidth: MIN_WIDTH, maximumWidth: Number.MAX_SAFE_INTEGER });
+    };
+    minding.current += 1;
+    let changing: unknown;
+    try {
+      changing = change();
+    } finally {
+      minding.current -= 1;
+    }
+    if (changing instanceof Promise) void changing.then(settle, settle);
+    else settle();
+  }, []);
+
+  const load = useCallback((layout: SerializedDockview) => quietly(() => dock.current?.fromJSON(layout, { reuseExistingPanels: true })), [quietly]);
+
+  const loadDefault = useCallback(() => {
+    const element = root.current;
+    if (!element || element.clientWidth === 0 || element.clientHeight === 0) return;
+    load(defaultLayout(element.clientWidth, element.clientHeight));
+    arrangement.current = layoutName(element.clientWidth);
+  }, [load]);
+
+  const ready = useCallback((event: DockviewReadyEvent) => {
+    const api = event.api;
+    dock.current = api;
+    // For checking the arrangement from the developer tools
+    if (import.meta.env.DEV) (window as unknown as { dock: DockviewApi }).dock = api;
+    custom.current = false;
+    arrangement.current = null;
+
+    const panesChanged = () => {
+      const now = new Set(api.panels.map((panel) => panel.id as PaneId));
+      setOpen(now);
+      handlers.current.onOpen(now);
+    };
+    const windowsChanged = () => handlers.current.onWindows([window, ...api.getPopouts().map((popout) => popout.window)]);
+    const keep = () => {
+      // A maximised box isn't part of what is kept: the arrangement is saved again when it goes back
+      if (custom.current && !leaving.current && !api.hasMaximizedGroup()) quietly(() => saveLayout(api.toJSON()));
+    };
+    // The dock scrolls a box's tabs to the one in front when it comes to the front, not when the box gets
+    // narrower later: then the pane shown could have its tab out of sight
+    const revealActiveTabs = () => {
+      for (const group of api.groups) {
+        const strip = group.element.querySelector<HTMLElement>(".dv-tabs-container");
+        const tab = strip?.querySelector<HTMLElement>(".dv-active-tab");
+        if (!strip || !tab) continue;
+        const start = tab.offsetLeft;
+        const end = start + tab.offsetWidth;
+        if (start < strip.scrollLeft) strip.scrollLeft = start;
+        else if (end > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = Math.min(start, end - strip.clientWidth);
+      }
+    };
+    // Also once the change has settled: a box in a pop-out has its size only after that window has laid it out
+    let revealing: ReturnType<typeof setTimeout> | undefined;
+    const revealSoon = () => {
+      revealActiveTabs();
+      clearTimeout(revealing);
+      revealing = setTimeout(revealActiveTabs, 0);
+    };
+    let maximising = false;
+    // The tree can come back into the grid in a way that runs no code of ours: a tab dragged out of a pop-out or
+    // a floating box. The other columns then go back to their own widths, as when it comes back from the menu.
+    const treeOutside = () => {
+      const tree = api.getPanel("tree");
+      return !!tree && tree.group.api.location.type !== "grid";
+    };
+    let wasOutside = false;
+
+    api.onDidAddPanel(panesChanged);
+    api.onDidRemovePanel(panesChanged);
+    api.onDidMaximizedGroupChange(() => {
+      maximising = true;
+      setMaximised((count) => count + 1);
+    });
+    api.onDidLayoutChange((change) => {
+      handlers.current.onMoved();
+      revealSoon();
+      const ours = quiet.current > 0 || maximising;
+      maximising = false;
+      const back = wasOutside && !treeOutside();
+      wasOutside = treeOutside();
+      if (quiet.current > 0) return;
+      if (back) setTimeout(() => keepingWidths(() => {}, undefined, true), 0);
+      // Bringing a tab to the front is not rearranging
+      if (!ours && (change.reasons.has("structure") || change.reasons.has("geometry"))) custom.current = true;
+      keep();
+    });
+    api.onDidPopoutGroupSizeChange(() => {
+      revealSoon();
+      keep();
+    });
+    api.onDidPopoutGroupPositionChange(keep);
+    api.onDidAddPopoutGroup(() => {
+      windowsChanged();
+      handlers.current.onMoved();
+      revealSoon();
+    });
+    api.onDidRemovePopoutGroup(() => {
+      windowsChanged();
+      handlers.current.onMoved();
+    });
+    // A pop-out window that closes (its own X, or "Dock in the main window") puts its boxes back where they were,
+    // right after this, and the dock would take their room from the last column. An arrangement being loaded
+    // closes the pop-outs it replaces and brings its own widths, and a box closed from its menu has had its
+    // place taken away already (the dock shares out its room) by the time its window closes.
+    api.onWillClosePopoutWindow(() => {
+      if (leaving.current || quiet.current > 0 || minding.current > 0) return;
+      if (!treeOutside()) return keepingWidths(() => Promise.resolve());
+      // When the tree is back with this, the last column has given back the room it took when the tree left,
+      // which is the arrangement as it was. (The dock tells us of the change after this check.)
+      queueMicrotask(() => {
+        if (!treeOutside()) wasOutside = false;
+      });
+    });
+
+    const saved = loadLayout();
+    if (saved) {
+      try {
+        quietly(() => api.fromJSON(saved));
+        custom.current = true;
+      } catch {
+        // Written by a version that arranged things differently
+        forgetLayout();
+        api.clear();
+      }
+    }
+    if (!custom.current) loadDefault();
+    panesChanged();
+    wasOutside = treeOutside();
+    windowsChanged();
+  }, [quietly, loadDefault, keepingWidths]);
+
+  // Until the user arranges the panes themselves, the arrangement is the one for the width at hand
+  useEffect(() => {
+    const element = root.current!;
+    const observer = new ResizeObserver(() => {
+      if (custom.current || !dock.current) return;
+      if (arrangement.current !== layoutName(element.clientWidth)) loadDefault();
+    });
+    observer.observe(element);
+    // The pop-outs go with the page, which is not the user closing them
+    leaving.current = false;
+    const leave = () => (leaving.current = true);
+    window.addEventListener("beforeunload", leave);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("beforeunload", leave);
+      // The workspace goes (another build, or a reload of this code while working on it) and the dock closes
+      // the pop-outs with it: the arrangement stays as it was
+      leaving.current = true;
+    };
+  }, [loadDefault]);
+
+  const shared = useMemo<Shared>(() => {
+    const add = (pane: PaneId, group?: DockviewGroupPanel) => {
+      const api = dock.current;
+      if (!api || api.getPanel(pane)) return;
+      const beside = neighbour(pane, new Set(api.panels.map((panel) => panel.id as PaneId)));
+      const panel = () =>
+        api.addPanel({
+          id: pane,
+          component: PANE_COMPONENT,
+          title: PANE_TITLE[pane],
+          renderer: pane === "tree" ? "always" : undefined,
+          minimumWidth: pane === "tree" ? MIN_TREE : MIN_WIDTH,
+          minimumHeight: MIN_HEIGHT,
+          ...(group ? { position: { referenceGroup: group } } : beside ? { position: { referencePanel: beside.pane, direction: beside.side } } : {}),
+        });
+      // As a tab nothing moves; as a column of its own it takes its width from the tree
+      if (group) panel();
+      else keepingWidths(panel, () => [api.getPanel(pane)?.group]);
+    };
+    return {
+      panes,
+      open,
+      maximised,
+      add,
+      popOut: (group) => keepingWidths(() => dock.current?.addPopoutGroup(group, { popoutUrl: popoutUrl() })),
+      float: (group) => {
+        const box = group.element.getBoundingClientRect();
+        const inside = root.current!.getBoundingClientRect();
+        const place = placeOf(group, dock.current?.groups ?? []);
+        if (place) floatedFrom.current.set(group, place);
+        keepingWidths(() => dock.current?.addFloatingGroup(group, { x: Math.max(24, box.left - inside.left + 24), y: Math.max(24, box.top - inside.top + 24), width: Math.min(box.width, 640), height: Math.min(box.height, 720) }));
+      },
+      dock: (group) => {
+        // Alone in a window of its own, it goes back where it was, as when that window is closed
+        const where = group.api.location;
+        if (where.type === "popout") {
+          const window = where.getWindow();
+          const sharing = (dock.current?.groups ?? []).filter((other) => other.api.location.type === "popout" && other.api.location.getWindow() === window);
+          if (sharing.length === 1) return void window.close();
+        }
+        // A floating box goes back next to the box it was beside, if that is still there; anything else to the right
+        const place = floatedFrom.current.get(group);
+        floatedFrom.current.delete(group);
+        const pane = group.activePanel?.id;
+        keepingWidths(() => {
+          if (place && place.next.api.location.type === "grid" && dock.current?.groups.includes(place.next)) {
+            group.api.moveTo({ group: place.next, position: place.position });
+            if (place.height) group.api.setSize({ height: place.height });
+          } else group.api.moveTo({ position: "right" });
+        }, () => [pane ? dock.current?.getPanel(pane)?.group : undefined]);
+      },
+      close: (group, pane) =>
+        keepingWidths(() => {
+          if (pane && group.panels.length > 1) group.panels.find((panel) => panel.id === pane)?.api.close();
+          else dock.current?.removeGroup(group);
+        }),
+    };
+  }, [panes, open, maximised, keepingWidths]);
+
+  useImperativeHandle(ref, () => ({
+    toggle: (pane) => {
+      const panel = dock.current?.getPanel(pane);
+      if (panel) shared.close(panel.group, pane);
+      else shared.add(pane);
+    },
+    reset: () => {
+      forgetLayout();
+      custom.current = false;
+      loadDefault();
+    },
+  }), [shared, loadDefault]);
+
+  return (
+    <div className="workspace" ref={root}>
+      <SharedContext.Provider value={shared}>
+        <DockviewReact
+          components={COMPONENTS}
+          defaultTabComponent={PaneTab}
+          rightHeaderActionsComponent={BoxActions}
+          watermarkComponent={Empty}
+          theme={THEME}
+          onReady={ready}
+          floatingGroupBounds="boundedWithinViewport"
+          scrollbars="native"
+        />
+      </SharedContext.Provider>
+    </div>
+  );
+});

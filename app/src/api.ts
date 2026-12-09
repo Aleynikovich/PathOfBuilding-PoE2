@@ -288,6 +288,8 @@ export const api = {
   setConfig: (name: string, value: boolean | number | "") => invoke<Edited>("set_config", { var: name, value }),
   /** One file of the tree's artwork: a DDS texture, already decompressed, or a PNG. */
   treeArt: (version: string, file: string) => invoke<ArrayBuffer>("tree_art", { version, file }),
+  /** Closes the window of a pane that was popped out; `id` is the one in the address the window was opened with. */
+  closePopout: (id: string) => invoke<void>("close_popout", { id }),
 };
 
 /** Rust sends errors as plain text. */

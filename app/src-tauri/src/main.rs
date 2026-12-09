@@ -8,15 +8,19 @@
 
 mod art;
 mod builds;
+mod popout;
 mod session;
 
 use session::{Edited, Opened, Power, Shared, Status};
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{Emitter, Manager, State};
+use tauri::webview::PageLoadEvent;
+use tauri::{Emitter, Manager, State, WebviewWindowBuilder, WindowEvent};
 
 /// The event that tells the window the engines have started, or why they didn't.
 const STATUS_EVENT: &str = "engine-status";
+/// The label of the app's own window in tauri.conf.json.
+const MAIN_WINDOW: &str = "main";
 
 /// Engine work takes from milliseconds to seconds: keep it off the threads that serve the window.
 async fn blocking<T, F>(shared: &State<'_, Arc<Shared>>, work: F) -> Result<T, String>
@@ -110,6 +114,12 @@ async fn tree_art(shared: State<'_, Arc<Shared>>, version: String, file: String)
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Closes the window of a pane that went back into the main window (see popout.rs).
+#[tauri::command]
+fn close_popout(app: tauri::AppHandle, id: String) {
+    popout::close(&app, &id);
+}
+
 fn main() {
     // Every engine of the pool is this same program, started again as an engine
     pob_engine::run_worker_if_requested();
@@ -118,7 +128,21 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(shared.clone())
+        .manage(popout::Abandoned::default())
         .setup(move |app| {
+            // The main window is made here and not by Tauri from its config ("create": false there),
+            // because only a window built in code can let its page open pop-out windows
+            let config = app.config().app.windows.iter().find(|window| window.label == MAIN_WINDOW).cloned().ok_or("tauri.conf.json has no main window")?;
+            WebviewWindowBuilder::from_config(app, &config)?
+                .on_new_window(popout::handler(app.handle().clone()))
+                // A page that loads again opens its pop-outs again: the ones the last one filled are empty now
+                .on_page_load(|window, payload| {
+                    if payload.event() == PageLoadEvent::Started {
+                        popout::close_all(window.app_handle());
+                    }
+                })
+                .build()?;
+
             // PoB takes a few seconds to load in every engine; the window opens meanwhile
             let handle = app.handle().clone();
             std::thread::Builder::new().name("start-engines".to_string()).spawn(move || {
@@ -127,7 +151,18 @@ fn main() {
             })?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, reload_build, save_build, edit_tree, node_power, tree_art, set_main_skill, set_config, preview_node])
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } if popout::put_off_close(window.label()) => api.prevent_close(),
+            WindowEvent::Destroyed => {
+                popout::gone(window.label());
+                // The pop-out windows hold parts of the main window's page: the app ends with the main window
+                if window.label() == MAIN_WINDOW {
+                    window.app_handle().exit(0);
+                }
+            }
+            _ => {}
+        })
+        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, reload_build, save_build, edit_tree, node_power, tree_art, set_main_skill, set_config, preview_node, close_popout])
         .run(tauri::generate_context!())
         .expect("the window couldn't be opened");
 }

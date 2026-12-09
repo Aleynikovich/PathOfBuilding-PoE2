@@ -1,6 +1,6 @@
 // What floats over the tree: the tooltip of the hovered node, the legend, and the toolbar.
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Attribute, NodePreview, PowerRow, TreeNode } from "../api";
 import { PobText, plainText } from "../text/PobText";
 import { heatGradient } from "../tree/colors";
@@ -180,6 +180,8 @@ export function Legend({ ranking, statLabel }: { ranking: Ranking | null; statLa
 }
 
 interface ToolbarProps {
+  /** The search field, for the shortcut that jumps to it. */
+  searchBox: RefObject<HTMLInputElement | null>;
   search: string;
   matches: number | null;
   attribute: Attribute;
@@ -192,11 +194,11 @@ interface ToolbarProps {
 
 const ATTRIBUTE_LABEL: Record<Attribute, string> = { Str: "Strength", Dex: "Dexterity", Int: "Intelligence" };
 
-export function TreeToolbar({ search, matches, attribute, onSearch, onAttribute, onZoom, onFitBuild, onFitTree }: ToolbarProps) {
+export function TreeToolbar({ searchBox, search, matches, attribute, onSearch, onAttribute, onZoom, onFitBuild, onFitTree }: ToolbarProps) {
   return (
     <div className="toolbar">
       <label className="search">
-        <input id="tree-search" type="search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search nodes  ( / )" spellCheck={false} />
+        <input ref={searchBox} type="search" value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search nodes  ( / )" spellCheck={false} />
         {matches !== null && <span className="search-count">{matches} found</span>}
       </label>
       <div className="segments" role="group" aria-label="What attribute nodes on a new path become" title="What the “+5 to any Attribute” nodes on a new path become">

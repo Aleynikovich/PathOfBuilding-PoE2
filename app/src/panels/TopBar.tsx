@@ -1,5 +1,47 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { EngineStatus, Summary, TreeState } from "../api";
+import { PANES, PANE_TITLE, type PaneId } from "./layout";
+
+interface LayoutProps {
+  /** The panes that are in the workspace. */
+  open: ReadonlySet<PaneId>;
+  onToggle(pane: PaneId): void;
+  onReset(): void;
+}
+
+/** Which panes are shown: the way back for one that was closed. */
+function LayoutMenu({ open, onToggle, onReset }: LayoutProps) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="topbar-menu">
+      <button className={shown ? "btn on" : "btn"} aria-expanded={shown} onClick={() => setShown(!shown)} title="Show or hide panes, or go back to the arrangement the app comes with">Layout</button>
+      {shown && (
+        <>
+          <div className="scrim" onClick={() => setShown(false)} />
+          <div className="menu-pop" role="menu">
+            {PANES.map((pane) => (
+              <button key={pane} role="menuitemcheckbox" aria-checked={open.has(pane)} onClick={() => onToggle(pane)}>
+                <span className="menu-check">{open.has(pane) ? "✓" : ""}</span>
+                {PANE_TITLE[pane]}
+              </button>
+            ))}
+            <hr />
+            <button
+              role="menuitem"
+              onClick={() => {
+                setShown(false);
+                onReset();
+              }}
+            >
+              <span className="menu-check" />
+              Reset layout
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 interface Props {
   status: EngineStatus;
@@ -11,6 +53,8 @@ interface Props {
   /** The list of builds, shown under the Builds button while it is open. */
   builds: ReactNode;
   onBuilds(open: boolean): void;
+  /** The workspace's panes; null while no build is open. */
+  layout: LayoutProps | null;
   onUndo(): void;
   onRedo(): void;
   onReset(): void;
@@ -18,7 +62,7 @@ interface Props {
 }
 
 /** The bar across the top: which build is open, and what was done to it. */
-export function TopBar({ status, name, summary, state, editing, buildsOpen, builds, onBuilds, onUndo, onRedo, onReset, onSave }: Props) {
+export function TopBar({ status, name, summary, state, editing, buildsOpen, builds, onBuilds, layout, onUndo, onRedo, onReset, onSave }: Props) {
   const engines = status.state === "ready" ? `${status.engines} engines · PoB ${status.pobVersion ?? "?"}` : status.state === "failed" ? "Engines failed" : "Starting engines…";
   return (
     <header className="topbar">
@@ -42,6 +86,7 @@ export function TopBar({ status, name, summary, state, editing, buildsOpen, buil
         )}
       </div>
       <div className="topbar-actions">
+        {layout && <LayoutMenu {...layout} />}
         <button className="btn" disabled={!state?.canUndo || editing} onClick={onUndo} title="Undo (Ctrl+Z)">Undo</button>
         <button className="btn" disabled={!state?.canRedo || editing} onClick={onRedo} title="Redo (Ctrl+Y)">Redo</button>
         <button className="btn" disabled={!name || editing} onClick={onReset} title="Back to the build as it was opened">Reset</button>

@@ -10,10 +10,12 @@ import { Sidebar } from "./panels/Sidebar";
 import { SkillsView } from "./panels/SkillsView";
 import { TopBar } from "./panels/TopBar";
 import { Legend, NodeTooltip, TreeToolbar } from "./panels/TreeOverlays";
-import { Workspace } from "./panels/Workspace";
+import { PANES, type PaneId } from "./panels/layout";
+import { Workspace, type WorkspaceHandle } from "./panels/Workspace";
 import { buildModel, buildView, pathTo, rank, searchNodes, type TreeModel } from "./tree/model";
 import type { Anchor, Marks } from "./tree/renderer";
 import { TreeCanvas, type TreeCanvasHandle } from "./tree/TreeCanvas";
+import { isTyping, withoutBrowserMenu } from "./windows";
 
 interface Build {
   /** Changes with every build opened, also when the same file is opened again. */
@@ -69,8 +71,16 @@ export function App() {
 
   const canvas = useRef<TreeCanvasHandle>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const workspace = useRef<WorkspaceHandle>(null);
   const buildKey = useRef(0);
   const ticket = useRef(0);
+
+  /** The panes that are in the workspace, in front or behind a tab; the others were closed. */
+  const [openPanes, setOpenPanes] = useState<ReadonlySet<PaneId>>(() => new Set(PANES));
+  /** The main window, and the windows of panes that were popped out of it. */
+  const [windows, setWindows] = useState<Window[]>(() => [window]);
+  const paneMoved = useCallback(() => canvas.current?.rehome(), []);
 
   // --- engines and the list of builds ---
 
@@ -211,9 +221,10 @@ export function App() {
     else setNotice(`${node.name} can't be reached from your tree.`);
   }, [model, view, edit]);
 
+  // The shortcuts work in every window the build is shown in
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement;
+      const typing = isTyping(event.target);
       if (event.key === "Escape") {
         setBuildsOpen(false);
         setSearch("");
@@ -221,23 +232,50 @@ export function App() {
         if (typing) (event.target as HTMLElement).blur();
       } else if (event.key === "/" && !typing) {
         event.preventDefault();
-        document.getElementById("tree-search")?.focus();
+        // The tree may be in another window than the one the key was pressed in
+        searchBox.current?.ownerDocument.defaultView?.focus();
+        searchBox.current?.focus();
       } else if (event.ctrlKey && !typing && treeState) {
         const key = event.key.toLowerCase();
         if (key === "z" && !event.shiftKey && treeState.canUndo) edit("undo");
         else if ((key === "y" || (key === "z" && event.shiftKey)) && treeState.canRedo) edit("redo");
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [edit, treeState]);
+    for (const each of windows) each.addEventListener("keydown", onKey);
+    return () => {
+      for (const each of windows) each.removeEventListener("keydown", onKey);
+    };
+  }, [edit, treeState, windows]);
+
+  useEffect(() => {
+    // The main window has had this since main.tsx
+    const popouts = windows.slice(1);
+    for (const each of popouts) each.document.addEventListener("contextmenu", withoutBrowserMenu);
+    return () => {
+      for (const each of popouts) each.document.removeEventListener("contextmenu", withoutBrowserMenu);
+    };
+  }, [windows]);
+
+  // A pop-out's title bar says what is in it
+  useEffect(() => {
+    for (const each of windows.slice(1)) each.document.title = build ? `${build.name} · Path of Building 2 (fork)` : "Path of Building 2 (fork)";
+  }, [windows, build?.name]);
 
   // --- node power ---
 
   useEffect(() => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)), [prefs]);
 
+  /** Node power shows on the tree and in the list of best nodes: with both closed, nobody would see it. */
+  const powerWanted = openPanes.has("tree") || openPanes.has("power");
+  /** The build and edit the ranking on screen is for. */
+  const powerFor = useRef("");
+
   useEffect(() => {
-    if (!build) return;
+    if (!build || !powerWanted) return;
+    // Closing and opening a pane changes nothing about the build
+    const asked = `${build.key}/${revision}/${prefs.stat}/${prefs.maxDepth}`;
+    if (asked === powerFor.current) return;
+    powerFor.current = asked;
     const mine = ++ticket.current;
     setPowerBusy(true);
     setPowerError(null);
@@ -253,7 +291,7 @@ export function App() {
       }
     });
     // Runs for a new build, an edit, another stat or another reach, and for nothing else
-  }, [build?.key, revision, prefs.stat, prefs.maxDepth]);
+  }, [build?.key, revision, prefs.stat, prefs.maxDepth, powerWanted]);
 
   const ranking = useMemo(() => (model && view && power ? rank(model, view, power, prefs.metric, prefs.side) : null), [model, view, power, prefs.metric, prefs.side]);
   const powerById = useMemo(() => new Map(power?.nodes.map((row) => [row.id, row])), [power]);
@@ -338,6 +376,7 @@ export function App() {
           />
         }
         onBuilds={setBuildsOpen}
+        layout={build ? { open: openPanes, onToggle: (pane) => workspace.current?.toggle(pane), onReset: () => workspace.current?.reset() } : null}
         onUndo={() => edit("undo")}
         onRedo={() => edit("redo")}
         onReset={() => edit("reset")}
@@ -345,12 +384,15 @@ export function App() {
       />
       {build && summary && treeState && sheet ? (
         <div className="body">
-          <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={editing} onMainSkill={setMainSkill} />
           <Workspace
+            ref={workspace}
+            onOpen={setOpenPanes}
+            onWindows={setWindows}
+            onMoved={paneMoved}
             panes={{
-              gear: { title: "Gear", body: <GearPane items={sheet.items} /> },
+              stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={editing} onMainSkill={setMainSkill} /> },
+              gear: { body: <GearPane items={sheet.items} /> },
               tree: {
-                title: "Tree",
                 aside: (
                   <>
                     <span>Passives <strong className={treeState.points.used > treeState.points.max ? "over" : ""}>{treeState.points.used}</strong> / {treeState.points.max}</span>
@@ -361,6 +403,7 @@ export function App() {
                   <div className="stage" ref={stage}>
                     <TreeCanvas ref={canvas} model={model} view={view} ranking={ranking} marks={marks} fitKey={build.key} fitIds={buildNodes} onHover={setHover} onClick={clickNode} onProblem={setNotice} />
                     <TreeToolbar
+                      searchBox={searchBox}
                       search={search}
                       matches={matches ? matches.size : null}
                       attribute={attribute}
@@ -388,9 +431,8 @@ export function App() {
                   </div>
                 ),
               },
-              skills: { title: "Skills", body: <SkillsView skills={sheet.skills} busy={editing} onMainSkill={setMainSkill} /> },
+              skills: { body: <SkillsView skills={sheet.skills} busy={editing} onMainSkill={setMainSkill} /> },
               power: {
-                title: "Best next nodes",
                 body: (
                   <PowerPanel
                     ranking={ranking}
@@ -411,8 +453,8 @@ export function App() {
                   />
                 ),
               },
-              calcs: { title: "Calcs", body: <CalcsView sections={sheet.calcs} /> },
-              config: { title: "Config", body: <ConfigView sections={sheet.config} onSet={setConfig} /> },
+              calcs: { body: <CalcsView sections={sheet.calcs} /> },
+              config: { body: <ConfigView sections={sheet.config} onSet={setConfig} /> },
             }}
           />
           {loading && <div className="veil"><span className="spinner" />Loading the build into every engine…</div>}

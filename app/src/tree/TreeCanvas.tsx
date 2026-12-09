@@ -7,6 +7,8 @@ export interface TreeCanvasHandle {
   fit(ids?: Iterable<number>, animate?: boolean): void;
   centerOn(id: number): void;
   zoomBy(factor: number): void;
+  /** To be called when the tree's pane may have gone to another window. */
+  rehome(): void;
 }
 
 interface Props {
@@ -43,8 +45,12 @@ export const TreeCanvas = forwardRef<TreeCanvasHandle, Props>(function TreeCanva
       onProblem: (text) => handlers.current.onProblem(text),
     });
     renderer.current = created;
-    // For poking at the tree from the developer tools while working on it
-    if (import.meta.env.DEV) (window as unknown as { tree: TreeRenderer }).tree = created;
+    // For poking at the tree from the developer tools while working on it, and for counting how often it is made
+    if (import.meta.env.DEV) {
+      const dev = window as unknown as { tree: TreeRenderer; treesMade?: number };
+      dev.tree = created;
+      dev.treesMade = (dev.treesMade ?? 0) + 1;
+    }
     return () => {
       created.destroy();
       renderer.current = null;
@@ -63,6 +69,7 @@ export const TreeCanvas = forwardRef<TreeCanvasHandle, Props>(function TreeCanva
     fit: (ids, animate) => renderer.current?.fit(ids, animate),
     centerOn: (id) => renderer.current?.centerOn(id),
     zoomBy: (factor) => renderer.current?.zoomBy(factor),
+    rehome: () => renderer.current?.rehome(),
   }), []);
 
   return (
