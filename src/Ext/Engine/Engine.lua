@@ -9,16 +9,31 @@
 --   ping                                    -> { version }
 --   load       { xml | file, name? }        -> { summary }     load a build from its XML
 --   summary                                 -> { summary }
+--   save                                    -> { xml }         the build as PoB saves it, edits included
 --   power.plan { slices, stat? }            -> { slices = { { id, ... }, ... } }
 --   power.run  { ids, stat?, maxDepth?, cluster? } -> { nodes, powerMax, cluster? }
+--   power.stats                             -> { stats = { { stat, label }, ... } }   what power.run can rank by
+--   tree                                    -> { version, nodes, links, art, classStart, state }   see Ext/Engine/Tree.lua
+--   sheet                                   -> { sheet = { skills, items, config, calcs } }   see Ext/Engine/Sheet.lua
+--   skills.main  { index }                  -> { summary, state }                             the group the numbers are for
+--   config.set   { var, value? }            -> { summary, state }   one option of the Configuration tab
+--   sheet.state                             -> { summary, state, sheet }
+--   tree.state                              -> { state }
+--   tree.alloc   { id, attribute? }         -> { summary, state }   allocate a node and the path to it
+--   tree.dealloc { id }                     -> { summary, state }   deallocate a node and what hangs off it
+--   tree.undo, tree.redo                    -> { summary, state }
+--   tree.preview { id }                     -> { preview }     what allocating (or deallocating) a node would
+--                                                              change, as PoB's tooltip says; changes nothing
 --   gc                                      -> { heapMB }      full garbage collection; send it while idle
 -- Every answer has ok = true, or ok = false and error = "...".
 -- JSON has no NaN or infinity: such numbers are left out of the answer.
 --
 local dkjson = require("dkjson")
 local NodePower = LoadModule("Ext/Engine/NodePower")
+local Tree = LoadModule("Ext/Engine/Tree")
+local Sheet = LoadModule("Ext/Engine/Sheet")
 
-local Engine = { NodePower = NodePower }
+local Engine = { NodePower = NodePower, Tree = Tree }
 
 local SUMMARY_STATS = {
 	"Life", "Mana", "EnergyShield", "Spirit", "Armour", "Evasion", "TotalEHP",
@@ -67,6 +82,9 @@ function Engine.Summary()
 		level = build.characterLevel,
 		allocatedNodes = allocated,
 		stats = stats,
+		-- PoB's sidebar and its warnings, line by line (Ext/Engine/Sheet)
+		sidebar = Sheet.Sidebar(build),
+		warnings = Sheet.Warnings(build),
 	}
 end
 
@@ -104,6 +122,18 @@ handlers["summary"] = function()
 	return { summary = Engine.Summary() }
 end
 
+handlers["save"] = function()
+	requireBuild()
+	launch.promptMsg = nil
+	local xml = build:SaveDB("Engine")
+	if type(xml) ~= "string" then
+		local message = launch.promptMsg
+		launch.promptMsg = nil
+		error("PoB couldn't write the build: "..tostring(message), 0)
+	end
+	return { xml = xml }
+end
+
 handlers["power.plan"] = function(request)
 	requireBuild()
 	local sliceCount = tonumber(request.slices)
@@ -132,6 +162,86 @@ handlers["power.run"] = function(request)
 		jsonArray(result.cluster)
 	end
 	return result
+end
+
+handlers["power.stats"] = function()
+	local stats = { }
+	for _, entry in ipairs(data.powerStatList) do
+		if entry.stat and not entry.ignoreForNodes then
+			stats[#stats + 1] = { stat = entry.stat, label = entry.label }
+		end
+	end
+	return { stats = jsonArray(stats) }
+end
+
+handlers["tree"] = function()
+	requireBuild()
+	return Tree.Export(build)
+end
+
+handlers["tree.state"] = function()
+	requireBuild()
+	return { state = Tree.State(build) }
+end
+
+-- An edit answers with what the build is now
+local function edited()
+	return { summary = Engine.Summary(), state = Tree.State(build) }
+end
+
+handlers["tree.alloc"] = function(request)
+	requireBuild()
+	Tree.Alloc(build, request.id, request.attribute)
+	return edited()
+end
+
+handlers["tree.dealloc"] = function(request)
+	requireBuild()
+	Tree.Dealloc(build, request.id)
+	return edited()
+end
+
+-- Not an edit: the build stays as it is
+handlers["tree.preview"] = function(request)
+	requireBuild()
+	return { preview = Tree.Preview(build, request.id) }
+end
+
+handlers["tree.undo"] = function()
+	requireBuild()
+	Tree.Undo(build)
+	return edited()
+end
+
+handlers["tree.redo"] = function()
+	requireBuild()
+	Tree.Redo(build)
+	return edited()
+end
+
+-- Skill groups and equipped items, for the parts of an interface beside the tree
+handlers["sheet"] = function()
+	requireBuild()
+	return { sheet = Sheet.Export(build) }
+end
+
+handlers["skills.main"] = function(request)
+	requireBuild()
+	Sheet.SetMainSkill(build, request.index)
+	return edited()
+end
+
+handlers["config.set"] = function(request)
+	requireBuild()
+	Sheet.SetConfig(build, request.var, request.value)
+	return edited()
+end
+
+handlers["sheet.state"] = function()
+	requireBuild()
+	local answer = edited()
+	answer.sheet = Sheet.Export(build)
+	return answer
 end
 
 -- A calculation run leaves a lot of garbage behind. Collecting it between runs, while nobody waits,

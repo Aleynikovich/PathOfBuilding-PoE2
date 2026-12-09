@@ -389,6 +389,26 @@ impl Pool {
         Ok(summary)
     }
 
+    /// Sends an edit of the build (`tree.alloc`, `tree.dealloc`, `tree.undo`, `tree.redo`) to
+    /// every engine, so that they keep holding the same build, and returns what the build is
+    /// now: `summary` and `state`. An edit PoB refuses is an error and changes nothing.
+    pub fn edit(&self, request: &Value) -> Result<Value> {
+        let pending: Vec<Pending> = (0..self.len()).map(|engine| self.send(engine, request)).collect();
+        let mut answers: Vec<Result<Value>> = pending.into_iter().map(Pending::wait).collect();
+        let agree = answers.windows(2).all(|pair| match (&pair[0], &pair[1]) {
+            (Ok(a), Ok(b)) => a["summary"] == b["summary"] && a["state"] == b["state"],
+            (Err(a), Err(b)) => a == b,
+            _ => false,
+        });
+        if !agree {
+            return Err(Error::new("the engines no longer hold the same build: load the build again"));
+        }
+        if answers.is_empty() {
+            return Err(Error::new("the pool has no engines"));
+        }
+        answers.swap_remove(0)
+    }
+
     /// Loads a build file into every engine.
     pub fn load_build_file(&self, path: &Path) -> Result<Value> {
         let xml = std::fs::read_to_string(path).map_err(|e| Error::new(format!("can't read {}: {e}", path.display())))?;

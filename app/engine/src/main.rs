@@ -2,7 +2,8 @@
 //!
 //!   pob-engine power <build.xml> [--stat Life] [--top 20] [--sort point|power] [--max-depth N] [--json]
 //!   pob-engine bench <build.xml> [--stat Life] [--engines 1,4,8] [--runs 5]
-//! Both take [--engines N] [--no-pin] [--in-process] [--pob <PoB checkout>].
+//!   pob-engine ask <build.xml> '<request as JSON>'...
+//! All take [--engines N] [--no-pin] [--in-process] [--pob <PoB checkout>].
 
 use pob_engine::{find_pob_root, physical_core_count, Error, NodePower, Pool, PoolConfig, PowerNode, PowerOptions, Result};
 use serde_json::{json, Value};
@@ -15,6 +16,8 @@ pob-engine: Path of Building's node power, calculated on every CPU core
 
   pob-engine power <build.xml> [options]    list the passive nodes that give the most
   pob-engine bench <build.xml> [options]    time node power with different numbers of engines
+  pob-engine ask <build.xml> <json>...      send requests to one engine and print its answers,
+                                            for example '{\"cmd\":\"tree.state\"}' (see src/Ext/Engine/Engine.lua)
 
 Options:
   --stat <name>      a stat of PoB's power report: Life, CombinedDPS, FullDPS, EnergyShield,
@@ -33,6 +36,7 @@ Options:
 struct Args {
     command: String,
     build: PathBuf,
+    requests: Vec<String>,
     stat: Option<String>,
     top: usize,
     sort_by_power: bool,
@@ -51,10 +55,10 @@ fn parse_args() -> Result<Args> {
     if command == "--help" || command == "-h" || command == "help" {
         return Err(Error::new(USAGE));
     }
-    if command != "power" && command != "bench" {
+    if command != "power" && command != "bench" && command != "ask" {
         return Err(Error::new(format!("unknown command '{command}'\n\n{USAGE}")));
     }
-    let mut args = Args { command, build: PathBuf::new(), stat: None, top: 20, sort_by_power: false, max_depth: None, json: false, engines: Vec::new(), runs: 5, pin: true, in_process: false, pob: None };
+    let mut args = Args { command, build: PathBuf::new(), requests: Vec::new(), stat: None, top: 20, sort_by_power: false, max_depth: None, json: false, engines: Vec::new(), runs: 5, pin: true, in_process: false, pob: None };
     let mut build = None;
     while let Some(arg) = raw.next() {
         let mut value = |name: &str| raw.next().ok_or_else(|| Error::new(format!("{name} needs a value")));
@@ -81,6 +85,7 @@ fn parse_args() -> Result<Args> {
             "--pob" => args.pob = Some(PathBuf::from(value("--pob")?)),
             other if other.starts_with("--") => return Err(Error::new(format!("unknown option '{other}'\n\n{USAGE}"))),
             _ if build.is_none() => build = Some(PathBuf::from(arg)),
+            _ if args.command == "ask" => args.requests.push(arg),
             _ => return Err(Error::new(format!("unexpected argument '{arg}'"))),
         }
     }
@@ -194,6 +199,28 @@ fn run_power(args: &Args) -> Result<()> {
     Ok(())
 }
 
+/// For working on the engine's requests: load the build into one engine and print what it
+/// answers, one line per request. A refused request prints its error and the next one still runs.
+fn run_ask(args: &Args) -> Result<()> {
+    if args.requests.is_empty() {
+        return Err(Error::new("ask what? Give at least one request, for example '{\"cmd\":\"summary\"}'"));
+    }
+    let mut config = PoolConfig::new(find_pob_root(args.pob.as_deref())?);
+    config.engines = 1;
+    config.pin = false;
+    config.in_process = args.in_process;
+    let pool = Pool::start(config)?;
+    pool.load_build_file(&args.build)?;
+    for text in &args.requests {
+        let request: Value = serde_json::from_str(text).map_err(|e| Error::new(format!("'{text}' isn't JSON: {e}")))?;
+        match pool.request(0, &request) {
+            Ok(answer) => println!("{answer}"),
+            Err(error) => println!("{}", json!({ "ok": false, "error": error.to_string() })),
+        }
+    }
+    Ok(())
+}
+
 fn run_bench(args: &Args) -> Result<()> {
     let root = find_pob_root(args.pob.as_deref())?;
     let counts = if args.engines.is_empty() { vec![1, physical_core_count()] } else { args.engines.clone() };
@@ -259,7 +286,11 @@ fn run_bench(args: &Args) -> Result<()> {
 
 fn main() -> ExitCode {
     pob_engine::run_worker_if_requested();
-    let outcome = parse_args().and_then(|args| if args.command == "bench" { run_bench(&args) } else { run_power(&args) });
+    let outcome = parse_args().and_then(|args| match args.command.as_str() {
+        "bench" => run_bench(&args),
+        "ask" => run_ask(&args),
+        _ => run_power(&args),
+    });
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

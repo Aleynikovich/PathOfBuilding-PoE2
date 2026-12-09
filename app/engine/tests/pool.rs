@@ -1,6 +1,7 @@
 //! Needs the PoB checkout this crate lives in, and LuaJIT (PoB's own `runtime/lua51.dll` on Windows).
 
 use pob_engine::{find_pob_root, NodePower, Pool, PoolConfig, PowerOptions};
+use serde_json::json;
 use std::path::PathBuf;
 
 fn start(engines: usize, in_process: bool) -> (Pool, PathBuf) {
@@ -52,6 +53,23 @@ fn several_engines_give_the_numbers_of_one() {
     // The engines stay usable: idle collection, then the same answer again
     assert!(three.collect_garbage().expect("garbage collection") > 100.0);
     assert_eq!(power(&three, Some("Life"), Some(3)).nodes, power(&one, Some("Life"), Some(3)).nodes);
+
+    // An edit reaches every engine: the pool then gives the numbers of one engine with the same edit
+    let tree = one.request(0, &json!({ "cmd": "tree" })).expect("the tree");
+    let target = tree["state"]["reach"].as_array().expect("reachable nodes").iter().find(|entry| entry[1] == 2).expect("a node two points away")[0].clone();
+    let alloc = json!({ "cmd": "tree.alloc", "id": target });
+    let edited = one.edit(&alloc).expect("one engine allocates");
+    let split = three.edit(&alloc).expect("three engines allocate");
+    assert_eq!(edited["summary"], split["summary"]);
+    assert_eq!(edited["state"], split["state"]);
+    assert_eq!(split["summary"]["allocatedNodes"].as_u64(), summary["allocatedNodes"].as_u64().map(|count| count + 2));
+    assert_eq!(power(&one, Some("Life"), Some(2)).nodes, power(&three, Some("Life"), Some(2)).nodes);
+
+    // An edit PoB refuses is an error and changes nothing, and undo brings the build back
+    assert!(three.edit(&alloc).unwrap_err().to_string().contains("already allocated"));
+    assert_eq!(three.request(2, &json!({ "cmd": "tree.state" })).expect("the state")["state"], split["state"]);
+    assert_eq!(three.edit(&json!({ "cmd": "tree.undo" })).expect("undo")["summary"], summary);
+    assert_eq!(one.edit(&json!({ "cmd": "tree.undo" })).expect("undo")["summary"], summary);
 
     // A refused request is an error, and the engine carries on
     let refused = three.request(1, &serde_json::json!({ "cmd": "power.plan", "slices": 2, "stat": "NoSuchStat" }));
