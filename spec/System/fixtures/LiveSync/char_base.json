@@ -1,0 +1,1658 @@
+{
+	"character": {
+		"id": "e6848f3d08776b17d9da94ea3b9437c2ac550df47427141f4563756bc18dc091",
+		"name": "LiveSyncWitch",
+		"realm": "poe2",
+		"class": "Infernalist",
+		"league": "Standard",
+		"level": 60,
+		"experience": 95123456,
+		"equipment": [
+			{
+				"verified": false,
+				"w": 1,
+				"h": 3,
+				"icon": "https://web.poecdn.com/gen/image/5d342bc6198ca3dec348c2c54419bf1124faea4b/AttunedWand.png",
+				"league": "Standard",
+				"id": "22e7664b6ded33ce3d5c1c9d5d7a74176965cbce4e7a88d1a5f7e3268fa5d752",
+				"name": "Doom Song",
+				"typeLine": "Attuned Wand",
+				"baseType": "Attuned Wand",
+				"rarity": "Rare",
+				"ilvl": 58,
+				"identified": true,
+				"properties": [
+					{
+						"name": "Wand",
+						"values": [],
+						"displayMode": 0
+					},
+					{
+						"name": "Quality",
+						"values": [
+							[
+								"+20%",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 6
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"52",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					},
+					{
+						"name": "[Intelligence|Int]",
+						"values": [
+							[
+								"92",
+								0
+							]
+						],
+						"displayMode": 1,
+						"type": 65
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Weapon",
+				"explicitMods": [
+					{
+						"description": "68% increased Spell Damage"
+					},
+					{
+						"description": "+2 to Level of all Fire Spell Skills"
+					},
+					{
+						"description": "21% increased Cast Speed"
+					},
+					{
+						"description": "+42 to maximum Mana"
+					}
+				],
+				"grantedSkills": [
+					{
+						"name": "Grants Skill",
+						"values": [
+							[
+								"Level 11 Mana Drain",
+								0
+							]
+						],
+						"displayMode": 0
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 2,
+				"h": 2,
+				"icon": "https://web.poecdn.com/gen/image/b26e4051f8729600abd750aace12a53df19d0981/PlumedFocus.png",
+				"league": "Standard",
+				"id": "3ce83dc8a79a70b0124c185afa61553c01f4cec10c073e1872e429ed0959aa27",
+				"name": "Rune Veil",
+				"typeLine": "Plumed Focus",
+				"baseType": "Plumed Focus",
+				"rarity": "Rare",
+				"ilvl": 57,
+				"identified": true,
+				"properties": [
+					{
+						"name": "Focus",
+						"values": [],
+						"displayMode": 0
+					},
+					{
+						"name": "Quality",
+						"values": [
+							[
+								"+10%",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 6
+					},
+					{
+						"name": "[EnergyShield|Energy Shield]",
+						"values": [
+							[
+								"118",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 18
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"36",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					},
+					{
+						"name": "[Intelligence|Int]",
+						"values": [
+							[
+								"52",
+								0
+							]
+						],
+						"displayMode": 1,
+						"type": 65
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Offhand",
+				"explicitMods": [
+					{
+						"description": "+45 to maximum Energy Shield"
+					},
+					{
+						"description": "38% increased Energy Shield"
+					},
+					{
+						"description": "34% increased Spell Damage"
+					},
+					{
+						"description": "+26% to Fire Resistance"
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 2,
+				"h": 2,
+				"icon": "https://web.poecdn.com/gen/image/ad9216bd173136760885fd778b472f457309f0bd/JadeTiara.png",
+				"league": "Standard",
+				"id": "052cfa5ffbd335eab2b031bafea70b1cf0b68c898e4e910ab885a1de3f8a8417",
+				"name": "Doom Crown",
+				"typeLine": "Jade Tiara",
+				"baseType": "Jade Tiara",
+				"rarity": "Rare",
+				"ilvl": 59,
+				"identified": true,
+				"properties": [
+					{
+						"name": "Quality",
+						"values": [
+							[
+								"+8%",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 6
+					},
+					{
+						"name": "[EnergyShield|Energy Shield]",
+						"values": [
+							[
+								"146",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 18
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"50",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					},
+					{
+						"name": "[Intelligence|Int]",
+						"values": [
+							[
+								"71",
+								0
+							]
+						],
+						"displayMode": 1,
+						"type": 65
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Helm",
+				"explicitMods": [
+					{
+						"description": "+62 to maximum Energy Shield"
+					},
+					{
+						"description": "+48 to maximum Life"
+					},
+					{
+						"description": "+35% to Fire Resistance"
+					},
+					{
+						"description": "+19 to Intelligence"
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 2,
+				"h": 3,
+				"icon": "https://web.poecdn.com/gen/image/55d452af10d43a9abb880320862f4b62fdeb4271/MysticRaiment.png",
+				"league": "Standard",
+				"id": "5004b1cb8fccc42a05bde57e953fc6c688b828d8b9884464020d72a9f14c3d33",
+				"name": "Storm Shroud",
+				"typeLine": "Mystic Raiment",
+				"baseType": "Mystic Raiment",
+				"rarity": "Rare",
+				"ilvl": 60,
+				"identified": true,
+				"properties": [
+					{
+						"name": "Quality",
+						"values": [
+							[
+								"+20%",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 6
+					},
+					{
+						"name": "[EnergyShield|Energy Shield]",
+						"values": [
+							[
+								"402",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 18
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"52",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					},
+					{
+						"name": "[Intelligence|Int]",
+						"values": [
+							[
+								"83",
+								0
+							]
+						],
+						"displayMode": 1,
+						"type": 65
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "BodyArmour",
+				"explicitMods": [
+					{
+						"description": "+102 to maximum Energy Shield"
+					},
+					{
+						"description": "50% increased Energy Shield"
+					},
+					{
+						"description": "+80 to maximum Life"
+					},
+					{
+						"description": "+30% to Cold Resistance"
+					}
+				],
+				"runeMods": [
+					"+14% to Fire Resistance"
+				],
+				"sockets": [
+					{
+						"group": 0,
+						"type": "rune",
+						"item": "rune"
+					}
+				],
+				"socketedItems": [
+					{
+						"verified": false,
+						"w": 1,
+						"h": 1,
+						"icon": "https://web.poecdn.com/gen/image/654f6d3620ee07e934e0774a95e8e9d4090279ab/DesertRune.png",
+						"stackSize": 1,
+						"maxStackSize": 10,
+						"league": "Standard",
+						"id": "b19d54952bd2acdd5deb38ba8e67592695e4fff90e5bf383ffa606b5af3f57ce",
+						"name": "",
+						"typeLine": "Desert Rune",
+						"baseType": "Desert Rune",
+						"ilvl": 0,
+						"identified": true,
+						"properties": [
+							{
+								"name": "Stack Size",
+								"values": [
+									[
+										"1/10",
+										0
+									]
+								],
+								"displayMode": 0
+							}
+						],
+						"explicitMods": [
+							"Martial Weapon: Adds 7 to 11 Fire Damage",
+							"Armour: +14% to Fire Resistance"
+						],
+						"frameType": 5,
+						"frameTypeId": "currency",
+						"socket": 0
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 2,
+				"h": 2,
+				"icon": "https://web.poecdn.com/gen/image/8db20386d3f90e6bb514756ede44a002ba18a3fd/PauascaleGloves.png",
+				"league": "Standard",
+				"id": "2d959916a9f372b76488f1b29b1923187986782e43631a114f1f7bc62d5d7768",
+				"name": "Grim Grasp",
+				"typeLine": "Pauascale Gloves",
+				"baseType": "Pauascale Gloves",
+				"rarity": "Rare",
+				"ilvl": 55,
+				"identified": true,
+				"properties": [
+					{
+						"name": "Quality",
+						"values": [
+							[
+								"+0%",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 6
+					},
+					{
+						"name": "[EnergyShield|Energy Shield]",
+						"values": [
+							[
+								"97",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 18
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"45",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					},
+					{
+						"name": "[Intelligence|Int]",
+						"values": [
+							[
+								"56",
+								0
+							]
+						],
+						"displayMode": 1,
+						"type": 65
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Gloves",
+				"explicitMods": [
+					{
+						"description": "+35 to maximum Energy Shield"
+					},
+					{
+						"description": "+40 to maximum Life"
+					},
+					{
+						"description": "+25% to Cold Resistance"
+					},
+					{
+						"description": "+13% to Chaos Resistance"
+					}
+				],
+				"enchantMods": [
+					"8% increased Cast Speed"
+				],
+				"corrupted": true
+			},
+			{
+				"verified": false,
+				"w": 2,
+				"h": 2,
+				"icon": "https://web.poecdn.com/gen/image/dbbc7c773bbe6c2e2d899b5f3a335fd98eeb00d0/FlaxSandals.png",
+				"league": "Standard",
+				"id": "dc67abdcb5e25ba131b3a8fc627d02be5affb9558d30da14ebe6b7d8da988f92",
+				"name": "Gale Stride",
+				"typeLine": "Flax Sandals",
+				"baseType": "Flax Sandals",
+				"rarity": "Rare",
+				"ilvl": 56,
+				"identified": true,
+				"properties": [
+					{
+						"name": "Quality",
+						"values": [
+							[
+								"+5%",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 6
+					},
+					{
+						"name": "[EnergyShield|Energy Shield]",
+						"values": [
+							[
+								"102",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 18
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"45",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					},
+					{
+						"name": "[Intelligence|Int]",
+						"values": [
+							[
+								"60",
+								0
+							]
+						],
+						"displayMode": 1,
+						"type": 65
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Boots",
+				"explicitMods": [
+					{
+						"description": "30% increased Movement Speed",
+						"flags": {
+							"fractured": true
+						}
+					},
+					{
+						"description": "+48 to maximum Life"
+					},
+					{
+						"description": "+30% to Lightning Resistance"
+					},
+					"+25 to maximum Energy Shield"
+				],
+				"fractured": true
+			},
+			{
+				"verified": false,
+				"w": 1,
+				"h": 1,
+				"icon": "https://web.poecdn.com/gen/image/1e0c57a3b191301a937239dc06689640d33255f0/LapisAmulet.png",
+				"league": "Standard",
+				"id": "fcaf07510d5e3c406e62f4753a7026cac33657d8bcd06a722df6481bb7cfc8ba",
+				"name": "Eagle Beads",
+				"typeLine": "Lapis Amulet",
+				"baseType": "Lapis Amulet",
+				"rarity": "Rare",
+				"ilvl": 57,
+				"identified": true,
+				"properties": [],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"8",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Amulet",
+				"implicitMods": [
+					{
+						"description": "+12 to Intelligence"
+					}
+				],
+				"explicitMods": [
+					{
+						"description": "+60 to maximum Mana"
+					},
+					{
+						"description": "+24% to Lightning Resistance"
+					},
+					{
+						"description": "18% increased Mana Regeneration Rate"
+					},
+					{
+						"description": "15% increased Fire Damage",
+						"flags": {
+							"desecrated": true
+						}
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 1,
+				"h": 1,
+				"icon": "https://web.poecdn.com/gen/image/ea2b9c34f0bce9a0ddd402f1b8344be7897c8847/SapphireRing.png",
+				"league": "Standard",
+				"id": "f297de2ad922f464c7074f9f94bb4b055c20fa3d0cbb7a483cff8d16029a74aa",
+				"name": "Woe Loop",
+				"typeLine": "Sapphire Ring",
+				"baseType": "Sapphire Ring",
+				"rarity": "Rare",
+				"ilvl": 54,
+				"identified": true,
+				"properties": [],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"12",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Ring",
+				"implicitMods": [
+					{
+						"description": "+24% to Cold Resistance"
+					}
+				],
+				"explicitMods": [
+					{
+						"description": "+60 to maximum Mana"
+					},
+					{
+						"description": "+26% to Fire Resistance"
+					},
+					{
+						"description": "+12 to Intelligence"
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 1,
+				"h": 1,
+				"icon": "https://web.poecdn.com/gen/image/c9fa432f74f5bea9692c08f8a055a3d2b5747b01/RubyRing.png",
+				"league": "Standard",
+				"id": "675d5bd52b329de064547fb30e8c2d509581f25b4ae7f304a14b94f6542b7c1b",
+				"name": "Corpse Coil",
+				"typeLine": "Ruby Ring",
+				"baseType": "Ruby Ring",
+				"rarity": "Rare",
+				"ilvl": 53,
+				"identified": true,
+				"properties": [],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"8",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Ring2",
+				"implicitMods": [
+					{
+						"description": "+27% to Fire Resistance"
+					}
+				],
+				"explicitMods": [
+					{
+						"description": "+48 to maximum Life"
+					},
+					{
+						"description": "+28% to Lightning Resistance"
+					},
+					{
+						"description": "+25% to Cold Resistance"
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 2,
+				"h": 1,
+				"icon": "https://web.poecdn.com/gen/image/2959bbff9100f3f977d9f92afb8b0c7da45d33ee/InvokingBelt.png",
+				"league": "Standard",
+				"id": "65a67e8126b9bf23fa1c64b7e9e32aea51e4c0795842ca21def47e983625e623",
+				"name": "Brood Cord",
+				"typeLine": "Invoking Belt",
+				"baseType": "Invoking Belt",
+				"rarity": "Rare",
+				"ilvl": 52,
+				"identified": true,
+				"properties": [],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"32",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					}
+				],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Belt",
+				"implicitMods": [
+					{
+						"description": "10% increased Cast Speed"
+					}
+				],
+				"explicitMods": [
+					{
+						"description": "+80 to maximum Life"
+					},
+					{
+						"description": "+25% to Cold Resistance"
+					},
+					{
+						"description": "+12 to Strength"
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 1,
+				"h": 2,
+				"icon": "https://web.poecdn.com/gen/image/a3635d90c1756d6a9aa4de736e4c4ef9c86832fb/GargantuanLifeFlask.png",
+				"league": "Standard",
+				"id": "8fcccc13979806d2b43d46aaf1276703e8d8aebf606b1cfc5a97f1f5faaacc9d",
+				"name": "",
+				"typeLine": "Undiluted Gargantuan Life Flask of the Distiller",
+				"baseType": "Gargantuan Life Flask",
+				"rarity": "Magic",
+				"ilvl": 50,
+				"identified": true,
+				"properties": [
+					{
+						"name": "Quality",
+						"values": [
+							[
+								"+20%",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 6
+					},
+					{
+						"name": "Recovers {0} [Life|Life] over {1} Seconds",
+						"values": [
+							[
+								"1231",
+								1
+							],
+							[
+								"3",
+								0
+							]
+						],
+						"displayMode": 3
+					},
+					{
+						"name": "Consumes {0} of {1} Charges on use",
+						"values": [
+							[
+								"10",
+								0
+							],
+							[
+								"75",
+								0
+							]
+						],
+						"displayMode": 3
+					},
+					{
+						"name": "Currently has {0} Charges",
+						"values": [
+							[
+								"42",
+								0
+							]
+						],
+						"displayMode": 3
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"40",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					}
+				],
+				"frameType": 1,
+				"frameTypeId": "magic",
+				"x": 0,
+				"y": 0,
+				"inventoryId": "Flask",
+				"explicitMods": [
+					{
+						"description": "48% increased Recovery rate"
+					},
+					{
+						"description": "25% reduced Charges per use"
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 1,
+				"h": 2,
+				"icon": "https://web.poecdn.com/gen/image/78c2d91f6eef98ea3f44dd95a12908e1a8818139/GargantuanManaFlask.png",
+				"league": "Standard",
+				"id": "48bd7c0da87b1648573f27c6ded912640fef25910354e8c358482cb61a97c4d1",
+				"name": "",
+				"typeLine": "Gargantuan Mana Flask",
+				"baseType": "Gargantuan Mana Flask",
+				"rarity": "Normal",
+				"ilvl": 48,
+				"identified": true,
+				"properties": [
+					{
+						"name": "Quality",
+						"values": [
+							[
+								"+0%",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 6
+					},
+					{
+						"name": "Recovers {0} [Mana|Mana] over {1} Seconds",
+						"values": [
+							[
+								"380",
+								1
+							],
+							[
+								"3",
+								0
+							]
+						],
+						"displayMode": 3
+					},
+					{
+						"name": "Consumes {0} of {1} Charges on use",
+						"values": [
+							[
+								"10",
+								0
+							],
+							[
+								"75",
+								0
+							]
+						],
+						"displayMode": 3
+					},
+					{
+						"name": "Currently has {0} Charges",
+						"values": [
+							[
+								"60",
+								0
+							]
+						],
+						"displayMode": 3
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"40",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					}
+				],
+				"frameType": 0,
+				"frameTypeId": "normal",
+				"x": 1,
+				"y": 0,
+				"inventoryId": "Flask"
+			}
+		],
+		"skills": [
+			{
+				"verified": false,
+				"w": 1,
+				"h": 1,
+				"icon": "https://web.poecdn.com/gen/image/f1867ae00246e587d35d2d99117d6f9a60ed3747/Fireball.png",
+				"support": false,
+				"league": "Standard",
+				"id": "816c318043d2481e47fe6312ad288fc1f9dee5c3e10ed7327ee70e07d13ddedf",
+				"name": "",
+				"typeLine": "Fireball",
+				"baseType": "Fireball",
+				"ilvl": 0,
+				"identified": true,
+				"properties": [
+					{
+						"name": "[Spell], [AoE], [Projectile], [Fire]",
+						"values": [],
+						"displayMode": 0
+					},
+					{
+						"name": "Level",
+						"values": [
+							[
+								"14",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 5
+					},
+					{
+						"name": "Cost",
+						"values": [
+							[
+								"34 [Mana|Mana]",
+								0
+							]
+						],
+						"displayMode": 0
+					},
+					{
+						"name": "Cast Time",
+						"values": [
+							[
+								"1.20 sec",
+								0
+							]
+						],
+						"displayMode": 0
+					},
+					{
+						"name": "Critical Hit Chance",
+						"values": [
+							[
+								"9.00%",
+								0
+							]
+						],
+						"displayMode": 0
+					},
+					{
+						"name": "Quality",
+						"values": [
+							[
+								"+10%",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 6
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"46",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					},
+					{
+						"name": "[Intelligence|Int]",
+						"values": [
+							[
+								"98",
+								0
+							]
+						],
+						"displayMode": 1,
+						"type": 65
+					}
+				],
+				"additionalProperties": [
+					{
+						"name": "Experience",
+						"values": [
+							[
+								"2345678/4567890",
+								0
+							]
+						],
+						"displayMode": 2,
+						"progress": 0.5135,
+						"type": 20
+					}
+				],
+				"secDescrText": "Skill description for Fireball.",
+				"descrText": "Place into an empty Skill Gem slot in the Skills Panel to gain this skill.",
+				"frameType": 4,
+				"frameTypeId": "gem",
+				"x": 0,
+				"y": 0,
+				"socketedItems": [
+					{
+						"verified": false,
+						"w": 1,
+						"h": 1,
+						"icon": "https://web.poecdn.com/gen/image/c99d6501aafc6dbb06c2e62b16a136d1be51d5e6/ControlledDestruction.png",
+						"support": true,
+						"league": "Standard",
+						"id": "61b0caeff52c9c9fd8568d6af646e1027b261231b8f72f88fc2c471aad391376",
+						"name": "",
+						"typeLine": "Controlled Destruction",
+						"baseType": "Controlled Destruction",
+						"ilvl": 0,
+						"identified": true,
+						"properties": [
+							{
+								"name": "[Spell]",
+								"values": [],
+								"displayMode": 0
+							},
+							{
+								"name": "Level",
+								"values": [
+									[
+										"1",
+										0
+									]
+								],
+								"displayMode": 0,
+								"type": 5
+							}
+						],
+						"descrText": "This is a Support Gem.",
+						"frameType": 4,
+						"frameTypeId": "gem",
+						"socket": 0
+					},
+					{
+						"verified": false,
+						"w": 1,
+						"h": 1,
+						"icon": "https://web.poecdn.com/gen/image/8c5747c194236be7b81d8f1242dc7892741cac01/FirePenetrationI.png",
+						"support": true,
+						"league": "Standard",
+						"id": "a9b3441e249b32a613f14f056a8be2a85f91134107a71170dffae240d8d5abb8",
+						"name": "",
+						"typeLine": "Fire Penetration I",
+						"baseType": "Fire Penetration I",
+						"ilvl": 0,
+						"identified": true,
+						"properties": [
+							{
+								"name": "[Fire]",
+								"values": [],
+								"displayMode": 0
+							},
+							{
+								"name": "Level",
+								"values": [
+									[
+										"1",
+										0
+									]
+								],
+								"displayMode": 0,
+								"type": 5
+							}
+						],
+						"descrText": "This is a Support Gem.",
+						"frameType": 4,
+						"frameTypeId": "gem",
+						"socket": 1
+					},
+					{
+						"verified": false,
+						"w": 1,
+						"h": 1,
+						"icon": "https://web.poecdn.com/gen/image/4a30eaffdb7d2e7d06e17d2690d269bb3dc8cef3/PierceI.png",
+						"support": true,
+						"league": "Standard",
+						"id": "4d39f43ee835a4b9917167711bed6c84f8848ee80ee2a4160a80201f23420ded",
+						"name": "",
+						"typeLine": "Pierce I",
+						"baseType": "Pierce I",
+						"ilvl": 0,
+						"identified": true,
+						"properties": [
+							{
+								"name": "[Projectile]",
+								"values": [],
+								"displayMode": 0
+							},
+							{
+								"name": "Level",
+								"values": [
+									[
+										"1",
+										0
+									]
+								],
+								"displayMode": 0,
+								"type": 5
+							}
+						],
+						"descrText": "This is a Support Gem.",
+						"frameType": 4,
+						"frameTypeId": "gem",
+						"socket": 2
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 1,
+				"h": 1,
+				"icon": "https://web.poecdn.com/gen/image/dc838765ff01d0361dfb5244bea4064f79c6e841/FlameWall.png",
+				"support": false,
+				"league": "Standard",
+				"id": "b2061efe6486010279b99716d6dd99243b8e55d2b3d3c3302baaf73dfbb68ca1",
+				"name": "",
+				"typeLine": "Flame Wall",
+				"baseType": "Flame Wall",
+				"ilvl": 0,
+				"identified": true,
+				"properties": [
+					{
+						"name": "[Spell], [AoE], [Fire], [Duration]",
+						"values": [],
+						"displayMode": 0
+					},
+					{
+						"name": "Level",
+						"values": [
+							[
+								"12",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 5
+					},
+					{
+						"name": "Cost",
+						"values": [
+							[
+								"28 [Mana|Mana]",
+								0
+							]
+						],
+						"displayMode": 0
+					},
+					{
+						"name": "Cast Time",
+						"values": [
+							[
+								"0.80 sec",
+								0
+							]
+						],
+						"displayMode": 0
+					},
+					{
+						"name": "Critical Hit Chance",
+						"values": [
+							[
+								"8.00%",
+								0
+							]
+						],
+						"displayMode": 0
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"38",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					},
+					{
+						"name": "[Intelligence|Int]",
+						"values": [
+							[
+								"82",
+								0
+							]
+						],
+						"displayMode": 1,
+						"type": 65
+					}
+				],
+				"additionalProperties": [
+					{
+						"name": "Experience",
+						"values": [
+							[
+								"1234567/3456789",
+								0
+							]
+						],
+						"displayMode": 2,
+						"progress": 0.3571,
+						"type": 20
+					}
+				],
+				"secDescrText": "Skill description for Flame Wall.",
+				"descrText": "Place into an empty Skill Gem slot in the Skills Panel to gain this skill.",
+				"frameType": 4,
+				"frameTypeId": "gem",
+				"x": 1,
+				"y": 0,
+				"socketedItems": [
+					{
+						"verified": false,
+						"w": 1,
+						"h": 1,
+						"icon": "https://web.poecdn.com/gen/image/a7b3bfda2c21672ef003660c7a9e5693ab505a00/SearingFlameI.png",
+						"support": true,
+						"league": "Standard",
+						"id": "214eb76ab9b772373a4294a46b9f44f1c3c6044374a94689c0ed6a65f5ddebac",
+						"name": "",
+						"typeLine": "Searing Flame I",
+						"baseType": "Searing Flame I",
+						"ilvl": 0,
+						"identified": true,
+						"properties": [
+							{
+								"name": "[Fire], [Ailment]",
+								"values": [],
+								"displayMode": 0
+							},
+							{
+								"name": "Level",
+								"values": [
+									[
+										"1",
+										0
+									]
+								],
+								"displayMode": 0,
+								"type": 5
+							}
+						],
+						"descrText": "This is a Support Gem.",
+						"frameType": 4,
+						"frameTypeId": "gem",
+						"socket": 0
+					}
+				]
+			},
+			{
+				"verified": false,
+				"w": 1,
+				"h": 1,
+				"icon": "https://web.poecdn.com/gen/image/b57e104ef43bb8472c876ca7d0433aa5d6744ed8/Frostbolt.png",
+				"support": false,
+				"league": "Standard",
+				"id": "d3d7eb1e783554693986170c2e6b2d57cd3e11407164fe0e47902918132d1ab0",
+				"name": "",
+				"typeLine": "Frostbolt",
+				"baseType": "Frostbolt",
+				"ilvl": 0,
+				"identified": true,
+				"properties": [
+					{
+						"name": "[Spell], [Projectile], [Cold]",
+						"values": [],
+						"displayMode": 0
+					},
+					{
+						"name": "Level",
+						"values": [
+							[
+								"11",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 5
+					},
+					{
+						"name": "Cost",
+						"values": [
+							[
+								"22 [Mana|Mana]",
+								0
+							]
+						],
+						"displayMode": 0
+					},
+					{
+						"name": "Cast Time",
+						"values": [
+							[
+								"0.85 sec",
+								0
+							]
+						],
+						"displayMode": 0
+					},
+					{
+						"name": "Critical Hit Chance",
+						"values": [
+							[
+								"7.00%",
+								0
+							]
+						],
+						"displayMode": 0
+					}
+				],
+				"requirements": [
+					{
+						"name": "Level",
+						"values": [
+							[
+								"33",
+								0
+							]
+						],
+						"displayMode": 0,
+						"type": 62
+					},
+					{
+						"name": "[Intelligence|Int]",
+						"values": [
+							[
+								"74",
+								0
+							]
+						],
+						"displayMode": 1,
+						"type": 65
+					}
+				],
+				"additionalProperties": [
+					{
+						"name": "Experience",
+						"values": [
+							[
+								"987654/2345678",
+								0
+							]
+						],
+						"displayMode": 2,
+						"progress": 0.4211,
+						"type": 20
+					}
+				],
+				"secDescrText": "Skill description for Frostbolt.",
+				"descrText": "Place into an empty Skill Gem slot in the Skills Panel to gain this skill.",
+				"frameType": 4,
+				"frameTypeId": "gem",
+				"x": 2,
+				"y": 0,
+				"socketedItems": [
+					{
+						"verified": false,
+						"w": 1,
+						"h": 1,
+						"icon": "https://web.poecdn.com/gen/image/cd13eb7b13cd683465887f64e1f9d85b9c955e98/ElementalFocus.png",
+						"support": true,
+						"league": "Standard",
+						"id": "addaf86280bf3b35425a2ebe501ceb4a435bb740897460cfdc37be7b769377a5",
+						"name": "",
+						"typeLine": "Elemental Focus",
+						"baseType": "Elemental Focus",
+						"ilvl": 0,
+						"identified": true,
+						"properties": [
+							{
+								"name": "[Spell]",
+								"values": [],
+								"displayMode": 0
+							},
+							{
+								"name": "Level",
+								"values": [
+									[
+										"1",
+										0
+									]
+								],
+								"displayMode": 0,
+								"type": 5
+							}
+						],
+						"descrText": "This is a Support Gem.",
+						"frameType": 4,
+						"frameTypeId": "gem",
+						"socket": 0
+					}
+				]
+			}
+		],
+		"jewels": [
+			{
+				"verified": false,
+				"w": 1,
+				"h": 1,
+				"icon": "https://web.poecdn.com/gen/image/89f2ba6ba845ea9f07da64b25724c5cbaa42cd06/Sapphire.png",
+				"league": "Standard",
+				"id": "2296a7991b63ad7f278e44c3c167a16883e9b9abb6e2f18746ac6ffedbcb1a19",
+				"name": "Storm Spark",
+				"typeLine": "Sapphire",
+				"baseType": "Sapphire",
+				"rarity": "Rare",
+				"ilvl": 58,
+				"identified": true,
+				"properties": [],
+				"requirements": [],
+				"frameType": 2,
+				"frameTypeId": "rare",
+				"x": 14,
+				"y": 0,
+				"inventoryId": "PassiveJewels",
+				"explicitMods": [
+					{
+						"description": "12% increased Spell Damage"
+					},
+					{
+						"description": "8% increased Cast Speed"
+					},
+					{
+						"description": "6% increased maximum Energy Shield"
+					}
+				]
+			}
+		],
+		"passives": {
+			"hashes": [
+				4739,
+				18845,
+				1755,
+				41965,
+				51184,
+				22314,
+				22821,
+				3823,
+				45522,
+				64046,
+				29502,
+				36302,
+				22290,
+				48821,
+				5501,
+				32404,
+				44871,
+				30346,
+				34006,
+				15408,
+				2254,
+				13769,
+				59636,
+				4748,
+				17973,
+				14666,
+				9642,
+				22419,
+				18407,
+				47555,
+				39886,
+				56935,
+				57710,
+				8616,
+				46819,
+				61419,
+				34058,
+				4456,
+				42127,
+				41573,
+				60230,
+				10192,
+				53975,
+				33254,
+				55104,
+				63484,
+				18158,
+				64379,
+				24135
+			],
+			"specialisations": {
+				"set1": [
+					21560
+				],
+				"set2": [
+					3472
+				],
+				"set3": []
+			},
+			"skill_overrides": {
+				"22419": {
+					"skill": 22419,
+					"name": "Intelligence",
+					"icon": "Art/2DArt/SkillIcons/passives/plusintelligence.dds",
+					"stats": [
+						"+5 to Intelligence"
+					],
+					"grantedIntelligence": 5
+				},
+				"18407": {
+					"skill": 18407,
+					"name": "Intelligence",
+					"icon": "Art/2DArt/SkillIcons/passives/plusintelligence.dds",
+					"stats": [
+						"+5 to Intelligence"
+					],
+					"grantedIntelligence": 5
+				},
+				"47555": {
+					"skill": 47555,
+					"name": "Intelligence",
+					"icon": "Art/2DArt/SkillIcons/passives/plusintelligence.dds",
+					"stats": [
+						"+5 to Intelligence"
+					],
+					"grantedIntelligence": 5
+				},
+				"39886": {
+					"skill": 39886,
+					"name": "Intelligence",
+					"icon": "Art/2DArt/SkillIcons/passives/plusintelligence.dds",
+					"stats": [
+						"+5 to Intelligence"
+					],
+					"grantedIntelligence": 5
+				},
+				"56935": {
+					"skill": 56935,
+					"name": "Intelligence",
+					"icon": "Art/2DArt/SkillIcons/passives/plusintelligence.dds",
+					"stats": [
+						"+5 to Intelligence"
+					],
+					"grantedIntelligence": 5
+				},
+				"57710": {
+					"skill": 57710,
+					"name": "Strength",
+					"icon": "Art/2DArt/SkillIcons/passives/plusstrength.dds",
+					"stats": [
+						"+5 to Strength"
+					],
+					"grantedStrength": 5
+				},
+				"8616": {
+					"skill": 8616,
+					"name": "Intelligence",
+					"icon": "Art/2DArt/SkillIcons/passives/plusintelligence.dds",
+					"stats": [
+						"+5 to Intelligence"
+					],
+					"grantedIntelligence": 5
+				},
+				"46819": {
+					"skill": 46819,
+					"name": "Intelligence",
+					"icon": "Art/2DArt/SkillIcons/passives/plusintelligence.dds",
+					"stats": [
+						"+5 to Intelligence"
+					],
+					"grantedIntelligence": 5
+				},
+				"34058": {
+					"skill": 34058,
+					"name": "Dexterity",
+					"icon": "Art/2DArt/SkillIcons/passives/plusdexterity.dds",
+					"stats": [
+						"+5 to Dexterity"
+					],
+					"grantedDexterity": 5
+				},
+				"4456": {
+					"skill": 4456,
+					"name": "Intelligence",
+					"icon": "Art/2DArt/SkillIcons/passives/plusintelligence.dds",
+					"stats": [
+						"+5 to Intelligence"
+					],
+					"grantedIntelligence": 5
+				}
+			},
+			"jewel_data": {
+				"14": {
+					"type": "JewelInt"
+				}
+			},
+			"quest_stats": [
+				"+10% to [Resistances|Cold Resistance]",
+				"+2 Weapon Set Passive Skill Points",
+				"+30 to [Spirit|Spirit]",
+				"+2 Weapon Set Passive Skill Points",
+				"+20 to maximum [Life|Life]"
+			]
+		},
+		"metadata": {
+			"version": "0.5.0"
+		}
+	}
+}

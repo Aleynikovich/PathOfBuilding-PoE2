@@ -27,6 +27,26 @@ git push origin main
 
 Local remotes: `origin` is this fork, `upstream` is the community repo (fetch only).
 
+## Fork features
+
+- **Live character sync and build history** (`src/Ext/LiveSync/`). Link a build to a PoE2 character in the
+  build's **Live** tab. PoB then polls the character and records a snapshot whenever it changes, with a summary,
+  stat deltas, diffs between snapshots and "branch from here". Snapshots are stored in
+  `<user data>/LiveSync/characters/`. Design and hook list: `src/Ext/LiveSync/DESIGN.md`.
+  Specs: `spec/System/TestLiveSync*_spec.lua`.
+
+## Running the tests locally
+
+With Docker running, from Git Bash at the repo root:
+
+```
+MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/workdir" -w /workdir \
+  ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest busted --lua=luajit ../spec/System/TestLiveSyncDiff_spec.lua
+```
+
+Leave out the spec path to run the whole suite (slow), or loop over `spec/System/*_spec.lua` the way
+`.github/workflows/fork-tests.yml` does.
+
 ## Keeping merges painless
 
 - Put new features in new files and folders (for example `src/Ext/`); upstream never touches them.

@@ -555,6 +555,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	self.legacyLoaders = { -- Special loaders for legacy sections
 		["Spec"] = self.treeTab,
 	}
+	if main.liveSync then main.liveSync:AttachBuild(self) end
 
 	--special rebuild to properly initialise boss placeholders
 	self.configTab:BuildModList()
@@ -1442,6 +1443,7 @@ function buildMode:OnFrame(inputEvents)
 	elseif self.viewMode == "COMPARE" then
 		self.compareTab:Draw(tabViewPort, inputEvents)
 	end
+	if self.liveLink then self.liveLink:OnBuildFrame(tabViewPort, inputEvents) end
 
 	-- Draw overlay panes on top of all tab content (last = topmost)
 	for _, pane in ipairs(self.overlayPanes) do

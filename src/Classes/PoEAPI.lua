@@ -36,7 +36,7 @@ function PoEAPIClass:ValidateAuth(callback)
 		if self.tokenExpiry < os.time() then
 			ConPrintf("Auth token expired")
 			-- here recreate the token with the refresh_token
-			local formText = "client_id=pob&grant_type=refresh_token&refresh_token=" .. self.refreshToken
+			local formText = "client_id=" .. (self.clientId or "pob") .. "&grant_type=refresh_token&refresh_token=" .. self.refreshToken
 			launch:DownloadPage("https://www.pathofexile.com/oauth/token", function (response, errMsg)
 				ConPrintf("Recreating auth token")
 				if errMsg then
@@ -94,7 +94,7 @@ function PoEAPIClass:FetchAuthToken(callback)
 	end)
 
 	local authUrl = string.format(
-		"https://www.pathofexile.com/oauth/authorize?client_id=pob&response_type=code&scope=%s&state=%s&code_challenge=%s&code_challenge_method=S256"
+		"https://www.pathofexile.com/oauth/authorize?client_id=" .. (self.clientId or "pob") .. "&response_type=code&scope=%s&state=%s&code_challenge=%s&code_challenge_method=S256"
 		,table.concat(scopesOAuth, "%20")
 		,initialState
 		,code_challenge
@@ -121,7 +121,7 @@ function PoEAPIClass:FetchAuthToken(callback)
 					callback(nil, "OAuth state mismatch", true)
 					return
 				end
-				local formText = "client_id=pob&grant_type=authorization_code&code=" .. code .. "&redirect_uri=http://localhost:" .. port .. "&scope=" .. table.concat(scopesOAuth, " ") .. "&code_verifier=" .. code_verifier
+				local formText = "client_id=" .. (self.clientId or "pob") .. "&grant_type=authorization_code&code=" .. code .. "&redirect_uri=http://localhost:" .. port .. "&scope=" .. table.concat(scopesOAuth, " ") .. "&code_verifier=" .. code_verifier
 				launch:DownloadPage("https://www.pathofexile.com/oauth/token", function (response, errMsg)
 					if errMsg then
 						ConPrintf("Failed to get token from server: " .. errMsg)

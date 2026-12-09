@@ -146,6 +146,7 @@ function main:Init()
 	if self.userPath then
 		self:ChangeUserPath(self.userPath, ignoreBuild)
 	end
+	local liveSyncOk, liveSync = pcall(function() return LoadModule("Ext/LiveSync/Manager").new(self) end) if liveSyncOk then self.liveSync = liveSync else ConPrintf("LiveSync disabled: %s", tostring(liveSync)) end
 
 	---@type ItemDBData
 	self.uniqueDB = { list = {}, loading = true }
@@ -392,6 +393,7 @@ function main:OnFrame()
 		end
 		self.newModeChangeToTree = false
 	end
+	if self.liveSync then self.liveSync:OnFrame() end
 
 	self.viewPort = { x = 0, y = 0, width = self.screenW, height = self.screenH }
 

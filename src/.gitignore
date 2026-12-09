@@ -1,0 +1,5 @@
+# Fork-only: when PoB runs from the clone (dev mode), user data lives in src/.
+# LiveSync snapshot history and settings (see Ext/LiveSync/DESIGN.md).
+/LiveSync/
+# PoEAPI.lua writes every API response here; with polling it always holds character data.
+/poe_api_response.json
