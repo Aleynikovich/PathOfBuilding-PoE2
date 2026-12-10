@@ -51,6 +51,29 @@ impl IdleTimer {
     }
 }
 
+/// A call a thread can sleep until, without polling: [`Signal::wait`] returns once [`Signal::raise`] was called
+/// since it last returned.
+#[derive(Default)]
+pub struct Signal {
+    raised: Mutex<bool>,
+    changed: Condvar,
+}
+
+impl Signal {
+    pub fn raise(&self) {
+        *self.raised.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = true;
+        self.changed.notify_all();
+    }
+
+    pub fn wait(&self) {
+        let mut raised = self.raised.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        while !*raised {
+            raised = self.changed.wait(raised).unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+        *raised = false;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,5 +1,5 @@
-// The Stash's lists and what was chosen in them, apart from how they are drawn: the Stash pane draws them as the game's
-// stash; another window layout (PoB's classic one) can draw the same lists as PoB's. Everything here is asked of the
+// The Stash's lists and what was chosen in them, apart from how they are drawn: the Stash pane draws them as rows in the
+// game's stash; another window layout (PoB's classic one) can draw the same lists as PoB's. Everything here is asked of the
 // engines only while a pane that shows it is open: nothing is fetched at start or while the window is idle.
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -56,6 +56,36 @@ export function refKey(ref: ItemRef): string {
   if ("id" in ref) return `id:${ref.id}`;
   if ("db" in ref) return `${ref.db}:${ref.name}`;
   return `raw:${ref.raw}`;
+}
+
+/** The slot each of PoB's item types goes in, as a row of the Stash says it. Weapons are in WEAPON_TYPES. */
+const SLOT_OF_TYPE: Record<string, string> = {
+  Helmet: "Helmet",
+  "Body Armour": "Body Armour",
+  Gloves: "Gloves",
+  Boots: "Boots",
+  Belt: "Belt",
+  Amulet: "Amulet",
+  Ring: "Ring",
+  Shield: "Off Hand",
+  Focus: "Off Hand",
+  Quiver: "Off Hand",
+  Flask: "Flask",
+  Charm: "Charm",
+  Jewel: "Jewel",
+};
+
+/** PoB's weapon types (the "type" of src/Data/Bases/*.lua) that go in a weapon slot. */
+const WEAPON_TYPES = new Set([
+  "One Hand Axe", "One Hand Mace", "One Hand Sword", "Two Hand Axe", "Two Hand Mace", "Two Hand Sword", "Bow", "Crossbow",
+  "Claw", "Dagger", "Flail", "Sceptre", "Spear", "Staff", "Talisman", "TrapTool", "Wand", "Fishing Rod",
+]);
+
+/** The slot an item goes in; a type this doesn't know is said as PoB says it, and an item without one gives "". */
+export function slotKind(item: { type?: string }): string {
+  const type = item.type;
+  if (!type) return "";
+  return SLOT_OF_TYPE[type] ?? (WEAPON_TYPES.has(type) ? "Weapon" : type);
 }
 
 /** The type of the data a drag carries, so that a drop knows it is an item of the Stash. */
@@ -211,48 +241,4 @@ export function useUniquePower(names: string[] | null, stat: string | null, gene
 /** The items shared between builds: read when the tab opens, and replaced by what sharing or deleting one answers. */
 export function useSharedItems(opened: number) {
   return useLoaded<SharedItems>(`shared/${opened}`, () => api.sharedItems());
-}
-
-// --- placing items in a grid, as the game's stash has them ---
-
-export interface Placed<T> {
-  item: T;
-  /** Column and row, from 0, and the size in cells. */
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/** Places items in a grid `columns` wide in their order, each at the first place from the top left where it fits; an
- *  item wider than the grid is made as wide as it. Answers the places and the rows used. */
-export function pack<T>(items: T[], size: (item: T) => [w: number, h: number], columns: number): { placed: Placed<T>[]; rows: number } {
-  const taken: boolean[][] = [];
-  const free = (x: number, y: number, w: number, h: number) => {
-    for (let row = y; row < y + h; row++) for (let col = x; col < x + w; col++) if (taken[row]?.[col]) return false;
-    return true;
-  };
-  const placed: Placed<T>[] = [];
-  let rows = 0;
-  // Where the first free cell is: no item can start before it
-  let start = 0;
-  for (const item of items) {
-    const [width, height] = size(item);
-    const w = Math.max(1, Math.min(width, columns));
-    const h = Math.max(1, height);
-    for (let at = start; ; at++) {
-      const x = at % columns;
-      const y = Math.floor(at / columns);
-      if (x + w > columns || !free(x, y, w, h)) continue;
-      for (let row = y; row < y + h; row++) {
-        taken[row] ??= [];
-        for (let col = x; col < x + w; col++) taken[row][col] = true;
-      }
-      placed.push({ item, x, y, w, h });
-      rows = Math.max(rows, y + h);
-      break;
-    }
-    while (taken[Math.floor(start / columns)]?.[start % columns]) start++;
-  }
-  return { placed, rows };
 }

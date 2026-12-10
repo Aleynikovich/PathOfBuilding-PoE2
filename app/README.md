@@ -97,10 +97,10 @@ What it does today:
   text, ending with what the build would gain or lose without the item ("Without it" and "With it"). Items are
   put in from the Stash: while an item from it is held, the slots it can go in are lit.
 - **Stash**: the build's items, PoB's uniques, PoB's rare templates and the items shared between builds, as tabs
-  of the game's stash. The build's items and the shared ones are in a grid of inventory cells, each at its size;
-  the uniques and templates are rows, of which only those in sight are drawn. The tabs have PoB's own filters,
-  search and sorting (the uniques also by what a stat of the build would be with each, worked out across the
-  engines), and the build's tab has PoB's loadout filter, Sort, Del Unused and Del All. Pointing at an item shows
+  of the game's stash. Every tab is a list with a row per item: its picture, its name in its rarity's colour, its
+  base and the slot it goes in. A narrow pane leaves out the slot, then the base. Only the rows in sight are drawn,
+  so a list has no limit. The tabs have PoB's own filters, search and sorting (the uniques also by what a stat
+  of the build would be with each, worked out across the engines), and the build's tab has PoB's loadout filter, Sort, Del Unused and Del All. Pointing at an item shows
   PoB's tooltip with what equipping it would change in each slot it fits, asked for once the pointer stays on
   it. To equip an item: click it to pick it up and click a lit slot of the Gear pane, drag it onto one, or
   Ctrl+click it as in PoB (Ctrl+Shift+click: the second ring slot). A picked-up item can also be added to the
@@ -243,8 +243,9 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   icon; the 22 supports without are ones the game gives no icon. The map is cached with the pictures. A
   table that doesn't match its layout is refused, not guessed at. On the page, a picture (`GameImg`) is loaded
   when it is drawn and decoded when painted, not lazily and not off to the side, so a grid doesn't fill in
-  while it scrolls; a picture a pane only needs on hover (the gem picker's glow) is loaded when the pane opens
-  (`gameart/preload.ts`). Nothing is loaded at start, and nothing while the window is idle.
+  while it scrolls; a picture a pane only needs on hover or on a click (the gem picker's glow, its selected tab)
+  is loaded when the pane opens (`gameart/preload.ts`). Nothing is loaded at start, and nothing while the window
+  is idle.
 - Everything shown comes from the engines, which got requests for it. `src/Ext/Engine/Tree.lua`: `tree` (every
   node with position, text and artwork, the connections, what is allocated, how to reach the rest),
   `tree.alloc`, `tree.dealloc`, and `tree.preview` (what allocating or removing one node would change, for the
@@ -292,10 +293,14 @@ for the process around it (see "Memory per engine" below). The window keeps that
   the build as it is at that moment: each loads the build as it was opened and repeats every edit made since,
   in order, so it holds the same build with the same undo history as engine 0, unsaved changes included.
   (Loading a saved copy instead would not do: PoB breaks ties between equally short paths to a node by the
-  order the nodes were allocated in, so engines with another history can disagree.) The first run after
-  they stopped waits for this, 2.4 s for 8 engines plus the edits to repeat, and the window says so: the
-  engine count in the top bar reads "Starting engines...", and the node power list and the gem picker say
-  the engines are starting instead of "Calculating".
+  order the nodes were allocated in, so engines with another history can disagree.)
+- Node power and gem power don't wait for them. Engine 0 starts on the work at once, cut into 4 slices per
+  engine, and takes the next slice whenever it is free. Each other engine joins as soon as it holds the build
+  (an edit made while it started is repeated on it then) and is checked against engine 0, and takes slices
+  too. How the work is cut doesn't change a number, so the result is the one all engines give. Node power
+  sends the window each slice as it comes back, so the list of the best nodes fills in while the engines
+  start: "1,234 nodes so far on 3 engines, more starting". The top bar reads "Starting engines... 3 of 8".
+  Engines that come up after the work is done join at once, so the next run has them.
 - The other engines stop after 5 minutes without node power or gem power, and the memory comes back. Each
   run starts the 5 minutes again. The timer is a thread asleep until the deadline (`idle.rs`), not a poll, so
   it uses no CPU.
@@ -354,6 +359,46 @@ median of repeated runs in a pool that is already running.
 - Starting 8 engines takes 2.4 s. Loading a build into all of them takes 0.3 s.
 - The first run after starting is slower (0.7 s instead of 0.6 s) while LuaJIT warms up.
 - Every row gave exactly the same numbers as one engine.
+
+### Turning node power on
+
+The same PC, 2026-12-10, release builds, `witch61.xml`, game art cached. Other programs kept the CPU 13 to 25%
+busy throughout. Starting one engine, by phase:
+
+| Phase | One engine alone | Seven at once |
+|---|---|---|
+| Start the process | 3 to 6 ms | 3 to 6 ms each, all within 30 ms |
+| PoB's own start (`HeadlessWrapper.lua`, then `Engine.lua`) | 1.9 to 2.1 s | 2.2 to 3.1 s; 5 to 8 s while other programs are busy |
+| Load the build | 0.2 to 0.6 s | the same |
+| Repeat the edits made since | what each edit took on engine 0 (none in these runs) | the same |
+| Check it against engine 0 (`tree.state`, `summary`) | 55 to 135 ms | the same |
+| Node power, whole tree, offence/defence | 3.1 to 3.8 s on engine 0 alone | 0.6 to 0.7 s on 8 |
+
+- PoB's start is 0.3 s for `Modules/Main`, 0.5 s for its `OnInit` and 1.8 to 2.4 s for its first frame (the
+  Items tab alone 0.6 to 0.9 s). It reads 27 MB in 6,591 reads, all from the file cache.
+- Nothing makes the engines wait for each other: each one's CPU time equals its wall time, so none waits on a
+  lock, the disk or a pipe. Seven at once take longer because each needs more CPU, 2.8 to 3.3 s instead of
+  2.0 s: PoB's start, like its calculation, waits on memory and cache, which the cores share. Engines are pinned
+  to their core, so while other programs are busy an engine waits for its own core to be free.
+- Before, node power waited for the slowest engine, then checked the engines one after another (0.5 to 0.9 s
+  for seven), and only then started. Now engine 0 starts at once, and each engine joins when its own check is
+  done.
+
+In the window, from launch, three runs each (#14 is the build before this change):
+
+| | #14 | Now |
+|---|---|---|
+| Launch to engine 0 ready | 2.4, 2.5, 2.9 s | 2.2, 2.3, 2.4 s |
+| Open the build | 0.8, 0.8, 0.9 s | 0.9, 1.0, 1.6 s |
+| Power on to the first nodes in the list | 4.2, 4.4, 5.3 s | 0.3, 0.5, 0.7 s |
+| Power on to the full list | 4.2, 4.4, 5.3 s | 4.0, 4.0, 5.1 s |
+| New skill group (Power off) to the gem ranking | 3.6, 3.8, 4.0 s | 1.1, 1.3, 1.9 s |
+
+- The full list takes as long as before: it is done when the other engines are up, and they come up 3 to 5 s
+  after the click on this PC while engine 0 calculates beside them.
+- Engine 0 starts before the window is made, which brings it about 0.2 s earlier.
+- Memory: engine 0 with the build open, 0.45 GB (working set). All 8 engines after a node power run,
+  3.4 GB.
 
 ### A PC with more cores
 
@@ -523,7 +568,11 @@ Rust side (`app/engine/`):
 - `pool.rs` starts the engines, sends requests, and runs node power: one engine makes the plan, every engine
   works on its slice at the same time, the answers are merged. It can start with engine 0 only
   (`PoolConfig::lazy`): `start_extra_engines` starts the rest and brings them to the current build,
-  `stop_extra_engines` stops them again. It remembers the build as loaded and the edits made since for that. `edit` sends an edit to every engine and
+  `stop_extra_engines` stops them again. It remembers the build as loaded and the edits made since for that.
+  `pool/joining.rs` does the same without waiting: `begin_extra_engines` starts them, each joins when it is
+  ready (`adopt_started_engines`, or `PoolConfig::on_engine_ready` to hear of it), and
+  `node_power_as_engines_join` and `gem_power_as_engines_join` hand out slices to whichever engine is free,
+  the ones that join on the way included. `edit` sends an edit to every engine and
   checks that they still agree; when they don't, the error names the engines, the first place the answers
   differ and both values.
 - `worker.rs` is the engine process. The pool starts its own program again with `engine-worker` as the first
