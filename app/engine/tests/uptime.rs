@@ -42,7 +42,7 @@ fn several_engines_average_the_states_as_one_does() {
     assert!(three.uptime_plan().expect("a plan").is_empty());
     assert!(three.uptime_weigh(&three.uptime_plan().expect("a plan")).is_err());
 
-    // Two uptimes: four states, three of which aren't the build's own
+    // Two uptimes: four states. None is the build's own: it has no pierce count typed in, which isn't the value 0
     let uptimes = json!([
         { "var": "buffOnslaught", "percent": 50 },
         { "var": "skillPierceCount", "spread": [{ "value": 0, "percent": 40 }, { "value": 5, "percent": 60 }] },
@@ -50,7 +50,7 @@ fn several_engines_average_the_states_as_one_does() {
     set(&one, uptimes.clone());
     set(&three, uptimes);
     let plan = three.uptime_plan().expect("a plan");
-    assert_eq!((plan.states(), plan.to_run()), (4, 3));
+    assert_eq!((plan.states(), plan.to_run()), (4, 4));
     let alone = one.uptime_weigh(&one.uptime_plan().expect("a plan")).expect("one engine averages");
     let shared = three.uptime_weigh(&plan).expect("three engines average");
     assert_eq!(shared.timing.engines.len(), 3);
@@ -62,7 +62,7 @@ fn several_engines_average_the_states_as_one_does() {
     // Life isn't per second: it stays as the Configuration tab has it
     assert_eq!(shared.numbers["stats"]["Life"], off["Life"]);
 
-    // All of the time with Onslaught, and no pierce as the build has it: PoB's own numbers with Onslaught
+    // All of the time with Onslaught: PoB's own numbers with Onslaught
     let full = json!([{ "var": "buffOnslaught", "percent": 100 }]);
     set(&one, full.clone());
     set(&three, full);
