@@ -1,12 +1,16 @@
 -- Path of Building (fork)
 --
 -- Module: Engine / Journal
--- One undo history for the edits the engine makes to the passive tree, the skills and the configuration.
+-- One undo history for the edits the engine makes to the passive tree, the skills, the items and the configuration.
 --
--- PoB keeps an undo stack in each of the three (UndoHandler in build.spec, build.skillsTab and build.configTab), and
--- its window undoes whichever tab is open. Here edits arrive in one order from one interface, so the journal notes
--- which of the three each edit changed, and undo and redo walk it and call that part's own Undo or Redo: what comes
--- back is what PoB brings back.
+-- PoB keeps an undo stack in each of the four (UndoHandler in build.spec, build.skillsTab, build.itemsTab and
+-- build.configTab), and its window undoes whichever tab is open. Here edits arrive in one order from one interface, so
+-- the journal notes which of the four each edit changed, and undo and redo walk it and call that part's own Undo or
+-- Redo: what comes back is what PoB brings back. A part PoB keeps no undo stack for can be added (Journal.AddPart):
+-- the character level (Ext/Engine/BuildInfo.lua).
+-- The Items tab's edits come from the Stash and the list view alike (Ext/Engine/Items.lua, Ext/Engine/Slots.lua). Its
+-- first undo state is taken again once a build has loaded (Ext/Engine/Engine.lua, `load`), and its undo is followed
+-- by the flask and charm Activate boxes (restoreActive below): two things PoB's own Items tab gets wrong.
 --
 -- An edit is recognised by the undo states PoB added for it: Note compares the top of each stack with the one it saw
 -- last. Every state added during one edit is folded into its newest, so one undo goes back to where the edit started.
@@ -28,7 +32,7 @@ local Journal = { }
 
 Journal.LIMIT = 100
 
-local PARTS = { "tree", "skills", "config" }
+local PARTS = { "tree", "skills", "items", "config" }
 
 -- Oldest first; `cursor` is the entry the next undo takes back, 0 when there is none
 local entries, cursor = { }, 0
@@ -46,6 +50,8 @@ local function objectOf(build, part)
 		return build.spec
 	elseif part == "skills" then
 		return build.skillsTab
+	elseif part == "items" then
+		return build.itemsTab
 	end
 	return build.configTab
 end
@@ -175,6 +181,18 @@ function Journal.Note(build)
 	trim()
 end
 
+-- PoB's Items tab undo (ItemsTab:RestoreUndoState) brings back the item sets but not the flask and charm "Activate" boxes
+-- of the slots, which the calculation reads: they are set from the item set in use, as ItemsTab:SetActiveItemSet does
+local function restoreActive(itemsTab)
+	for slotName, slot in pairs(itemsTab.slots) do
+		local saved = not slot.nodeId and itemsTab.activeItemSet[slotName]
+		if saved and slot.controls.activate then
+			slot.active = saved.active
+			slot.controls.activate.state = slot.active
+		end
+	end
+end
+
 -- Recalculates with the gems counted again for PoB's warnings, as an edit of the gems does (Ext/Engine/Gems.lua)
 local function rebuild(build)
 	build.skillsTab:UpdateGlobalGemCountAssignments()
@@ -195,6 +213,9 @@ local function step(build, entry, method)
 	end
 	for _, part in ipairs(entry) do
 		objects[part][method](objects[part])
+		if part == "items" then
+			restoreActive(objects[part])
+		end
 	end
 	look(build)
 	local redos = { }

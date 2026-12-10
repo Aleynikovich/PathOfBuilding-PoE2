@@ -12,7 +12,15 @@ export interface LayoutEntry {
   bundled?: boolean;
   /** The arrangement the user left in it; null while it is still the one it came as. */
   dock: SerializedDockview | null;
+  /** How the panes that have two views show: what the user chose in the pane's menu (see `paneView`). */
+  views?: Partial<Record<PaneId, PaneView>>;
 }
+
+/** The Skills and Gear panes show the game's pictures, or plain lists as PoB's Skills and Items tabs. */
+export type PaneView = "pictures" | "list";
+
+/** The panes that have a list view as well as their pictures. */
+export const LIST_PANES: readonly PaneId[] = ["skills", "gear"];
 
 interface State {
   active: string;
@@ -52,7 +60,7 @@ function read(): State {
   localStorage.removeItem(OLD_SIZES_KEY);
   const stored = parse(localStorage.getItem(KEY)) as State | null;
   if (stored && Array.isArray(stored.layouts) && stored.layouts.length > 0 && stored.layouts.every((entry) => entry && typeof entry.id === "string" && typeof entry.name === "string" && (entry.preset === "workspace" || entry.preset === "pob"))) {
-    const layouts = stored.layouts.map((entry) => ({ ...entry, dock: isDock(entry.dock) ? entry.dock : null }));
+    const layouts = stored.layouts.map((entry) => ({ ...entry, dock: isDock(entry.dock) ? entry.dock : null, views: entry.views && typeof entry.views === "object" ? entry.views : undefined }));
     return { layouts, active: layouts.some((entry) => entry.id === stored.active) ? stored.active : layouts[0].id };
   }
   // First start with layouts: what was saved becomes the Workspace layout
@@ -140,7 +148,7 @@ function copyName(name: string): string {
 /** A new layout copied from the one in use, which is then switched to. */
 export function addLayout(): void {
   const from = activeEntry();
-  const copy: LayoutEntry = { ...fresh(from.preset), name: newName(), dock: driver?.current() ?? from.dock };
+  const copy: LayoutEntry = { ...fresh(from.preset), name: newName(), dock: driver?.current() ?? from.dock, views: from.views };
   change({ ...state, layouts: [...state.layouts, copy] });
   select(copy.id);
 }
@@ -150,7 +158,7 @@ export function duplicateLayout(id: string): void {
   const from = state.layouts.find((entry) => entry.id === id);
   if (!from) return;
   const dock = id === state.active ? (driver?.current() ?? from.dock) : from.dock;
-  const copy: LayoutEntry = { ...fresh(from.preset), name: copyName(from.name), dock };
+  const copy: LayoutEntry = { ...fresh(from.preset), name: copyName(from.name), dock, views: from.views };
   const at = state.layouts.indexOf(from) + 1;
   change({ ...state, layouts: [...state.layouts.slice(0, at), copy, ...state.layouts.slice(at)] });
 }
@@ -161,10 +169,12 @@ export function renameLayout(id: string, name: string): void {
   change({ ...state, layouts: state.layouts.map((entry) => (entry.id === id ? { ...entry, name: clean } : entry)) });
 }
 
-/** Back to how the layout came: the layout in use is arranged again, one that isn't forgets what it had. */
+/** Back to how the layout came: the layout in use is arranged again, one that isn't forgets what it had. Either way
+ *  its panes show as they came (`paneView`). */
 export function resetLayout(id: string): void {
-  if (id === state.active && driver) return driver.reset();
-  change({ ...state, layouts: state.layouts.map((entry) => (entry.id === id ? { ...entry, dock: null } : entry)) });
+  const active = id === state.active && driver;
+  change({ ...state, layouts: state.layouts.map((entry) => (entry.id === id ? { ...entry, views: undefined, dock: active ? entry.dock : null } : entry)) });
+  if (active) driver?.reset();
 }
 
 /** Whether a layout can go: the last one can't. */
@@ -177,6 +187,21 @@ export function deleteLayout(id: string): void {
   // The one in use gives way to its neighbour first, so that the dock shows another before this one is forgotten
   if (id === state.active) select((state.layouts[at + 1] ?? state.layouts[at - 1]).id);
   change({ ...state, layouts: state.layouts.filter((entry) => entry.id !== id) });
+}
+
+// --- how the panes of the layout in use show ---
+
+/** How a pane shows in a layout: what the user chose, or else lists in PoB classic and pictures everywhere else. */
+export function paneView(pane: PaneId, entry: LayoutEntry = activeEntry()): PaneView {
+  if (!LIST_PANES.includes(pane)) return "pictures";
+  return entry.views?.[pane] ?? (entry.preset === "pob" ? "list" : "pictures");
+}
+
+/** Shows a pane of the layout in use another way, and keeps that with the layout. */
+export function setPaneView(pane: PaneId, view: PaneView): void {
+  const entry = activeEntry();
+  if (!LIST_PANES.includes(pane) || paneView(pane, entry) === view) return;
+  change({ ...state, layouts: state.layouts.map((each) => (each === entry ? { ...each, views: { ...each.views, [pane]: view } } : each)) });
 }
 
 // --- the arrangement of the layout in use, for the dock ---
