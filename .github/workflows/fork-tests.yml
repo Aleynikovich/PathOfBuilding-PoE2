@@ -33,7 +33,7 @@ jobs:
           shard="${{ matrix.shard }}"
           # Upstream's own specs that are broken upstream. They still run, but a failure is a warning, not a
           # failure, and a pass says the spec can come off this list. Never list the fork's specs here
-          # (TestEngine*, TestLiveSync*). Add the cause next to each entry.
+          # (TestEngine*, TestLiveSync*, TestSlopFix*). Add the cause next to each entry.
           # - TestPowerReport_spec: CalcsTab's powerCacheKey reads env.radiusJewelList, which the spec's mock
           #   lacks. Also fails on pure upstream dev since PathOfBuildingCommunity/PathOfBuilding-PoE2 f17b2ddb6
           #   (2026-12-10).

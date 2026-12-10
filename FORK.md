@@ -27,7 +27,7 @@ with a deploy key for that reason: its private half is the secret `SYNC_DEPLOY_K
 
 The tests run through `fork-tests.yml`, which keeps a short `known_broken` list of upstream's own specs that
 fail upstream too. They still run: a failure is a warning, and a pass prints a notice to take the spec off the
-list. Only upstream's specs may go on it, never the fork's own (`TestEngine*`, `TestLiveSync*`), and the cause
+list. Only upstream's specs may go on it, never the fork's own (`TestEngine*`, `TestLiveSync*`, `TestSlopFix*`), and the cause
 goes in a comment beside the entry.
 
 Manual sync:
