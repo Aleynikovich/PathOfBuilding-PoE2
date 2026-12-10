@@ -21,7 +21,7 @@ use tauri::{Manager, State};
 /// Counts the tooltip requests. One still waiting for the engines when a newer arrives gives up: the pointer has moved
 /// on to another item.
 static TOOLTIP_REQUESTS: AtomicU64 = AtomicU64::new(0);
-/// The same for sorting the uniques by a stat.
+/// The same for sorting the uniques by a stat, which, like node power, runs on every engine.
 static POWER_REQUESTS: AtomicU64 = AtomicU64::new(0);
 
 /// The fields that name an item; anything else in what the window sent is refused.
@@ -86,10 +86,7 @@ impl Shared {
     /// sort arrived while this one waited for the engines.
     pub fn item_power(&self, names: Vec<String>, stat: &str, ticket: u64) -> Result<Option<Value>> {
         let arrival = POWER_REQUESTS.fetch_add(1, Ordering::SeqCst) + 1;
-        self.with_build(|pool| {
-            if POWER_REQUESTS.load(Ordering::SeqCst) != arrival {
-                return Ok(None);
-            }
+        self.with_power(|| POWER_REQUESTS.load(Ordering::SeqCst) == arrival, |pool| {
             let began = Instant::now();
             let engines = pool.len().max(1);
             let mut shares: Vec<Vec<&String>> = vec![Vec::new(); engines];
@@ -124,7 +121,7 @@ impl Shared {
             });
             pool.collect_garbage_later();
             let rows: Vec<Value> = rows.into_iter().map(|(name, value)| json!({ "name": name, "value": value })).collect();
-            Ok(Some(json!({ "ticket": ticket, "stat": stat, "rows": rows, "ms": began.elapsed().as_millis() as u64, "engines": pool.len() })))
+            Ok(json!({ "ticket": ticket, "stat": stat, "rows": rows, "ms": began.elapsed().as_millis() as u64, "engines": pool.len() }))
         })
     }
 

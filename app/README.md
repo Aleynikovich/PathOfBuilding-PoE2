@@ -36,6 +36,19 @@ What it does today:
   or hides each pane, and "Reset layout" goes back to the arrangement for the window's width. Until you
   change the arrangement it follows the window's width; after that it is saved, pop-outs included, and comes
   back when the app starts.
+- **Has layout tabs.** The top bar shows a tab for each layout: a named arrangement of the panes. A click
+  switches the whole window to it, in a moment and without touching the build, node power, undo or the
+  engines: only where the panes are changes. A layout keeps its own panes, box sizes, tabs, floating boxes
+  and pop-out windows. Switching closes the pop-outs of the layout you leave and opens those of the one you
+  enter. Two layouts come with the app. **Workspace** is the arrangement above, chosen by the window's width.
+  **PoB classic** is PoB's own window: Stats is a column on the left, and Tree, Skills, Gear, Stash, Calcs and
+  Config share one big box as tabs, in that order, with Best next nodes as a tab after them that starts
+  closed. Only the arrangement copies PoB; the look is still the game's. "+" at the end of the tabs adds a
+  layout copied from the one in use. A tab's menu (right click, or the dots on the tab in use; double click
+  renames) renames, duplicates, resets (back to the arrangement it came with) or deletes it. Deleting one of
+  the two that come with the app asks first, and the last layout can't be deleted. The Layout menu acts on the
+  layout in use. The layouts and the one in use are saved and come back when the app starts. An arrangement
+  saved before there were layouts becomes the Workspace layout.
 - **Shows the game's own pictures.** Item art, skill icons, gem art, the frames of the game's interface and
   its Fontin fonts are read at run time from your own Path of Exile 2 install, on the same PC. None of them is
   in this repository or shipped with the app. It needs the Steam version of the game (the standalone client
@@ -123,17 +136,30 @@ For the game's pictures the game has to be installed on the same PC (see above);
 when it is the Steam version in a Steam library.
 
 The first run compiles for a few minutes. The program has to stay inside this checkout: it finds PoB's `src/`
-and `runtime/` by walking up from its own folder (or set `POB_ROOT`). `POB_ENGINES=4` starts four engines
-instead of one per core.
+and `runtime/` by walking up from its own folder (or set `POB_ROOT`). `POB_ENGINES=4` sets the number of engines
+node power and gem power use (see "Engines on demand" below).
 
 The window keeps its own data in `%LOCALAPPDATA%\io.github.aleynikovich.pathofslop`: the saved arrangement and
 preferences (in the web view's storage) and the cache of the game's pictures (`gameart\`). Builds stay where
 PoB keeps them.
 
+#### On Linux (in progress, issue #2)
+
+The window and the engines build and run on Ubuntu 24.04: a build opens, the tree draws, and node power gives the
+same numbers as on Windows. So far that has been checked in a container without a GPU, not on a desktop. Besides
+Rust, it needs:
+
+- Node.js 22 or newer, from nodejs.org or nvm. Ubuntu's own package (Node 18) is too old for Vite.
+- Tauri's system packages: `sudo apt install build-essential pkg-config curl file libwebkit2gtk-4.1-dev
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`.
+
+LuaJIT and `lua-utf8` need no installing: they are built into the program (see above). Then `npm install` and
+`npm run app` as above.
+
 ### How it is built
 
 - `src-tauri/` (Rust) is the program. `main.rs` holds the commands the window can send; `session.rs` owns the
-  engine pool and the open build, and lets one request at the engines at a time (a node preview goes to
+  engine pool and the open build, starts and stops the other engines (`idle.rs` is the timer) and lets one request at the engines at a time (a node preview goes to
   one engine and changes nothing); `builds.rs` finds builds,
   unpacks build codes and writes build files; `art.rs` reads the tree's artwork from `src/TreeData/` and
   unpacks it; `gameart.rs` serves the game's pictures and fonts (see below); `popout.rs` makes the pop-out
@@ -150,8 +176,11 @@ PoB keeps them.
   the look's stylesheets: shared, gear, skills, picker and stash.
 - The workspace is [dockview](https://dockview.dev) (`dockview-react`, pinned to one exact version), themed
   with our own CSS in `panels/dock.css`. `panels/layout.ts` holds the table of first arrangements by width
-  and the saved arrangement (local storage, `pob.layout.v1`); `panels/Workspace.tsx` hosts the dock, the box
-  headers and the pop-outs. The panes keep running in the main page: a pop-out window is
+  and PoB classic's columns; `panels/layouts.ts` holds the set of layouts, the one in use and what is saved of
+  each (local storage, `pob.layouts.v1`; the older `pob.layout.v1` is read once and becomes the Workspace
+  layout); `panels/LayoutTabs.tsx` is the tabs in the top bar; `panels/Workspace.tsx` hosts the dock, the box
+  headers and the pop-outs, and switches layouts (the dock's `toJSON` saved into the layout left, `fromJSON` of
+  the one entered; the pop-out windows close and open one after the other, as for any change of arrangement). The panes keep running in the main page: a pop-out window is
   `public/popout.html`, an empty page the main page draws into, so the tree keeps its renderer and its
   artwork on the graphics card when it moves to another window.
 - Pop-out windows: Tauri only lets a page open a window when the main window is built in code with a handler
@@ -171,7 +200,10 @@ PoB keeps them.
   `src/Export/spec.lua` (`src/Ext/Engine/GameArt.lua`, request `gameart.map`). On one install that gave 3090
   bases, 441 uniques, 305 runes, 12 tabs, 684 of PoB's 966 gems on a tab and 545 of 567 supports with a socket
   icon; the 22 supports without are ones the game gives no icon. The map is cached with the pictures. A
-  table that doesn't match its layout is refused, not guessed at.
+  table that doesn't match its layout is refused, not guessed at. On the page, a picture (`GameImg`) is loaded
+  when it is drawn and decoded when painted, not lazily and not off to the side, so a grid doesn't fill in
+  while it scrolls; a picture a pane only needs on hover (the gem picker's glow) is loaded when the pane opens
+  (`gameart/preload.ts`). Nothing is loaded at start, and nothing while the window is idle.
 - Everything shown comes from the engines, which got requests for it. `src/Ext/Engine/Tree.lua`: `tree` (every
   node with position, text and artwork, the connections, what is allocated, how to reach the rest),
   `tree.alloc`, `tree.dealloc`, and `tree.preview` (what allocating or removing one node would change, for the
@@ -183,8 +215,8 @@ PoB keeps them.
   items `items.shared`, `items.share`, `items.unshare`; they run the Items tab's own controls (its lists, their
   filters and buttons, a drop on a slot, Ctrl+click). `undo` and `redo` go
   through one journal of the edits to the tree, the gems, the items and the configuration
-  (`src/Ext/Engine/Journal.lua`). And `save`. A change goes to every engine, so they keep holding the same
-  build and nothing is loaded again; after each change the window takes the summary, the tree state and the
+  (`src/Ext/Engine/Journal.lua`). And `save`. A change goes to every engine that runs, so they keep holding the
+  same build and nothing is loaded again; after each change the window takes the summary, the tree state and the
   sheet again. The list at the top of `src/Ext/Engine/Engine.lua` is the reference.
 - The look follows the game's own screens: its frames, fonts and pictures where there is a game to read them
   from, and near-black neutral surfaces, hairlines and dense text elsewhere. The colour comes from the game:
@@ -200,6 +232,27 @@ per-point values.
 The calculation code is not rewritten. It stays upstream's Lua, so every upstream fix and new game mechanic
 arrives with the nightly sync. The speed comes from running several copies of PoB side by side, each taking
 a share of the passive tree. The results are the same numbers PoB itself produces; tests check that.
+
+## Engines on demand
+
+Every engine is a whole copy of PoB, so engines cost memory: about 0.15 GB of Lua memory each on the PCs below,
+and the process around it is bigger (issue #7 looks into that). The window keeps that low while you aren't asking for node power or gem power:
+
+- One engine, engine 0, runs from the start. It serves the build, its stats, the calcs, the tree and every
+  tooltip.
+- Node power and gem power start the other engines when they are asked for. The number is one per physical
+  core, at most 8; `POB_ENGINES` sets it (1 keeps one engine and never starts others). The new engines get
+  the build as it is at that moment: each loads the build as it was opened and repeats every edit made since,
+  in order, so it holds the same build with the same undo history as engine 0, unsaved changes included.
+  (Loading a saved copy instead would not do: PoB breaks ties between equally short paths to a node by the
+  order the nodes were allocated in, so engines with another history can disagree.) The first run after
+  they stopped waits for this, 2.4 s for 8 engines plus the edits to repeat, and the window says so: the
+  engine count in the top bar reads "Starting engines...", and the node power list and the gem picker say
+  the engines are starting instead of "Calculating".
+- The other engines stop after 5 minutes without node power or gem power, and the memory comes back. Each
+  run starts the 5 minutes again. The timer is a thread asleep until the deadline (`idle.rs`), not a poll, so
+  it uses no CPU.
+- While the other engines run, a change goes to all of them, as before.
 
 ## Using it
 
@@ -249,9 +302,31 @@ median of repeated runs in a pool that is already running.
 | 8, one per core (the default) | 0.62 s | 1.73 s | 1.0 GB |
 | 16, one per thread | 0.55 s | 1.50 s | 2.0 GB |
 
-- Starting 8 engines takes 2.4 s, once. Loading a build into all of them takes 0.3 s.
+- Starting 8 engines takes 2.4 s. Loading a build into all of them takes 0.3 s.
 - The first run after starting is slower (0.7 s instead of 0.6 s) while LuaJIT warms up.
 - Every row gave exactly the same numbers as one engine.
+
+### A PC with more cores
+
+Intel Core i9-14900HX (24 cores: 8 with two threads and 16 with one, 32 threads), 32 GB, Linux, LuaJIT built
+into the program, 2026-12-10. The same build, `pob-engine bench ... --engines 1,4,8,12,16,24 --runs 5`, the
+offence/defence view. The engines aren't pinned (pinning works on Windows only so far). A laptop, so the two
+batches of runs differ by up to 25%. Medians of 5 runs, the two batches side by side:
+
+| Engines | Median | Speedup | Memory (Lua heap, after collecting) |
+|---|---|---|---|
+| 1 | 2.72 s, 2.80 s | 1.0x | 157 MB |
+| 4 | 0.75 s, 0.71 s | 3.7x | 0.6 GB |
+| 8 (the default) | 0.47 s, 0.52 s | 5.6x | 1.2 GB |
+| 12 | 0.46 s, 0.59 s | 5.3x | 1.8 GB |
+| 16 | 0.42 s, 0.56 s | 5.7x | 2.5 GB |
+| 24, one per core | 0.38 s, 0.44 s | 6.8x | 3.7 GB |
+
+Going from 8 to 24 engines is 3 times the engines and memory for about 20% less time. So the default is one
+engine per physical core, at most 8 (`DEFAULT_ENGINES_MAX` in `cores.rs`); `POB_ENGINES` or
+`pob-engine --engines` asks for more. The two PCs agree: past 8 engines each one adds little, because the
+calculation waits on memory and cache. `cores.rs` also counts the physical cores on Linux now (24 here, from
+`/sys/devices/system/cpu`; it guessed 16 before).
 
 What decides the speed, each measured:
 
@@ -303,12 +378,15 @@ Rust side (`app/engine/`):
   to a newer LuaJIT, replace `vendor/luajit-2.1/` (`src/`, `dynasm/`, `COPYRIGHT`) and put the commit's timestamp
   in `.relver`. LuaJIT after 2460b3ff skips only a `#!` first line, which breaks PoB's `#@` first lines.
 - `pool.rs` starts the engines, sends requests, and runs node power: one engine makes the plan, every engine
-  works on its slice at the same time, the answers are merged. `edit` sends an edit to every engine and
+  works on its slice at the same time, the answers are merged. It can start with engine 0 only
+  (`PoolConfig::lazy`): `start_extra_engines` starts the rest and brings them to the current build,
+  `stop_extra_engines` stops them again. It remembers the build as loaded and the edits made since for that. `edit` sends an edit to every engine and
   checks that they still agree; when they don't, the error names the engines, the first place the answers
   differ and both values.
 - `worker.rs` is the engine process. The pool starts its own program again with `engine-worker` as the first
   argument, so a program that uses a pool must call `pob_engine::run_worker_if_requested()` first in `main`.
-- `cores.rs` finds the physical cores and pins threads (Windows only so far).
+- `cores.rs` finds the physical cores (Windows and Linux) and pins threads (Windows only so far), and holds the
+  default number of engines.
 - `main.rs` is the `pob-engine` command line.
 
 The game's pictures (`app/gameart/`): `install.rs` finds the game, `index.rs` reads its bundle index, `bundle.rs`
@@ -335,7 +413,8 @@ changed file is an error, never a crash.
   deleting and sorting do what PoB's Items tab does and are undone and redone in order, and shared items are
   read and written in a `Settings.xml` that PoB reads, with the rest of the file kept.
 - `cargo test --release` in `app/` (Windows; CI runs it, `.github/workflows/slop-app.yml`): three engine
-  processes give the numbers of one engine, over real pipes, also after an edit; build codes, build files and the build list; which
+  processes give the numbers of one engine, over real pipes, also after an edit; engines started later give
+  the numbers of one engine too, after edits, undo and redo, and after stopping and starting again; build codes, build files and the build list; which
   addresses may open a pop-out window, and the bookkeeping that keeps a closing pop-out from hanging the app;
   the `pob-gameart` crate (finding the install, the index, bundles, pictures, the cache) and the `gameart`
   address scheme; where the shared items' `Settings.xml` is.
@@ -352,12 +431,13 @@ changed file is an error, never a crash.
   changing class or ascendancy, and a build's other tree specs. The build is calculated with them as saved.
 - The pictures need Path of Exile 2 installed on the same PC. The standalone (non-Steam) client's files, which
   are in one `Content.ggpk`, can't be read yet; without the game the panes show text.
-- Windows is the only platform the window has been run on.
+- Windows is the only platform the window has been used on. On Linux it builds, opens a build and draws the tree
+  (Ubuntu 24.04, in a container without a GPU); the rest is issue #2, macOS is issue #4.
 - A node power run can't be stopped. An edit made while one is running waits for it to finish.
 - Node power, the gem picker's rankings and sorting the uniques by a stat are split across engines. Item
   comparisons (the tooltips) are not.
 - Pinning is Windows only. LuaJIT and `lua-utf8` are built into the program on every platform, so nothing has
-  to be installed; only the engine crate has been built and tested on Linux so far.
+  to be installed.
 - If upstream changes how PowerBuilder walks the tree, the slicing may stop matching. The spec catches
   that, and the nightly sync then leaves `main` alone and opens an issue.
 

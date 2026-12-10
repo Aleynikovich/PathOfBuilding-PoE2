@@ -57,7 +57,7 @@ function loadPrefs(): PowerPrefs {
 }
 
 export function App() {
-  const [status, setStatus] = useState<EngineStatus>({ state: "starting", engines: 0, pinned: false, bootMs: 0, error: null, pobRoot: null, pobVersion: null });
+  const [status, setStatus] = useState<EngineStatus>({ state: "starting", engines: 0, capacity: 0, growing: false, pinned: false, bootMs: 0, error: null, pobRoot: null, pobVersion: null });
   const [builds, setBuilds] = useState<Builds | null>(null);
   const [build, setBuild] = useState<Build | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
@@ -519,6 +519,7 @@ export function App() {
                     ranking={ranking}
                     power={power}
                     busy={powerBusy}
+                    startingEngines={status.growing}
                     error={powerError}
                     stats={build.powerStats}
                     prefs={prefs}
@@ -566,7 +567,7 @@ export function App() {
       )}
       {/* Not while another build loads: a pop-out's Skills pane still shows the old one */}
       {picker && build && summary && sheet && !loading && (
-        <GemPicker key={picker.id} socket={picker.socket} win={picker.win} skills={sheet.skills} summary={summary} busy={changing} revision={revision} buildKey={build.key} onChange={change} onClose={closePicker} />
+        <GemPicker key={picker.id} socket={picker.socket} win={picker.win} skills={sheet.skills} summary={summary} busy={changing} startingEngines={status.growing} revision={revision} buildKey={build.key} onChange={change} onClose={closePicker} />
       )}
       {notice && (
         <div className="notice" role="alert">

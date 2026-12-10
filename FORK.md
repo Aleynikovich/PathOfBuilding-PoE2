@@ -49,8 +49,8 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   `<user data>/LiveSync/characters/`. Design and hook list: `src/Ext/LiveSync/DESIGN.md`.
   Specs: `spec/System/TestLiveSync*_spec.lua`.
 - **Engine pool: node power on every core** (`src/Ext/Engine/`, `app/engine/`). Runs one copy of PoB per CPU
-  core, each working out a share of the passive tree, with upstream's calculation code unchanged. About 5 times
-  faster than PoB's own node power on an 8-core PC. It comes as a command-line program, `pob-engine`, and is
+  core (at most 8 by default), each working out a share of the passive tree, with upstream's calculation code
+  unchanged. About 5 times faster than PoB's own node power on an 8-core PC. It comes as a command-line program, `pob-engine`, and is
   what the new window below runs on; PoB's own window doesn't use it. Usage, design and measurements:
   `app/README.md`. Specs: `spec/System/TestEngineNodePower_spec.lua`, and `cargo test --release` in `app/`.
 - **A new window** (`app/src/`, `app/src-tauri/`, `app/gameart/`). A separate program, `path-of-slop.exe`,
@@ -59,7 +59,8 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   into other boxes, share a box as tabs, float, or pop out into windows of their own, and the arrangement is
   saved. The tree is drawn with the game's artwork, with the build's ascendancy in the middle circle. Node
   power (a mark on every node for what it would add, and the best next nodes) is off until asked for with the
-  Power button or the `P` key. Gear is shown as the game's inventory, and skills as rows in the style of the
+  Power button or the `P` key. One engine runs the build; the others start when node power or gem power is
+  asked for, and stop after 5 minutes without either, so the window stays light next to the game. Gear is shown as the game's inventory, and skills as rows in the style of the
   game's Skills panel, with a gem picker in the shape of the game's Gemcutting window that shows what each gem
   would change in its socket. The Stash holds the build's items, PoB's uniques and rare templates and the items
   shared between builds (in PoB's own settings), as tabs of the game's stash with PoB's filters; its tooltips
@@ -96,20 +97,26 @@ Leave out the spec path to run the whole suite (slow), or loop over `spec/System
 ## CI
 
 - `fork-tests.yml`: all Lua specs (upstream's and the fork's), on pushes and pull requests to `main`.
-- `slop-app.yml`: the window on Windows (type check, bundle, `cargo test --release`) and `cargo deny check
+- `slop-app.yml`: the window on Windows and Ubuntu 24.04 (type check, bundle, `cargo test --release`) and `cargo deny check
   licenses` against `app/deny.toml`, when `app/` or `src/Ext/` changes.
 - Upstream's own workflows are switched off in this repository, except "Run Tests" and "Spell Checker", which
   only run when the nightly sync updates `dev`.
 
 ## Releases
 
-Push a tag `slop-vX.Y.Z` (never `vX.Y.Z`: those are upstream's). `slop-release.yml` builds
-`path-of-slop.exe`, puts it in a folder with `src/`, `runtime/lua/` (PoB's pure-Lua modules; LuaJIT and lua-utf8 are inside the exe),
-`manifest.xml`, `LICENSE.md`, `THIRD-PARTY-NOTICES.txt` (from `app/tools/notices.py`) and `GPL-3.0.txt`,
-zips it and makes a draft release. It becomes public when the draft is published. Run the workflow by hand to
-get the zip as a workflow artifact instead.
+Push a tag `slop-vX.Y.Z` (never `vX.Y.Z`: those are upstream's). `slop-release.yml` builds the program twice and
+puts each build in a folder with `src/`, `runtime/lua/` (PoB's pure-Lua modules; LuaJIT and lua-utf8 are inside
+the program), `manifest.xml`, `LICENSE.md`, `THIRD-PARTY-NOTICES.txt` (from `app/tools/notices.py`, for that
+build's own target) and `GPL-3.0.txt`:
 
-Only the new window is in the zip. PoB's classic window with LiveSync runs from a clone: LiveSync logs in with
+- Windows: `path-of-slop.exe`, zipped as `PathOfSlop-<version>-win64.zip`.
+- Linux (Ubuntu 24.04, x86_64): `path-of-slop`, packed as `PathOfSlop-<version>-linux-x86_64.tar.gz`. It needs the
+  system's WebKitGTK 4.1: `sudo apt install libwebkit2gtk-4.1-0`.
+
+Both go into one draft release. It becomes public when the draft is published. Run the workflow by hand to get the
+archives as workflow artifacts instead.
+
+Only the new window is in the archives. PoB's classic window with LiveSync runs from a clone: LiveSync logs in with
 PoB's own OAuth client id (`pob`), which shouldn't be handed out in builds.
 
 ## Licences

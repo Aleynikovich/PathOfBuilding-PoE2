@@ -46,6 +46,16 @@ interface Layout {
 
 const STATS: Column = { width: 268, top: ["stats"] };
 
+/** The arrangements the app comes with: the table by width below, and PoB's own window. */
+export type PresetId = "workspace" | "pob";
+
+/**
+ * PoB's own window, rebuilt from our panes: Stats down the left and one big box for the rest, a tab each in PoB's
+ * order (its Items is our Gear and the Stash beside it). Best next nodes is a tab at the end that starts closed, as
+ * everywhere (START_CLOSED).
+ */
+const POB_CLASSIC: Column[] = [STATS, { width: null, top: ["tree", "skills", "gear", "stash", "calcs", "config", "power"] }];
+
 /**
  * Widest first. On a wide screen every part of the build has its own box; with less room, parts share a box
  * as tabs. The tree always has a box of its own.
@@ -123,7 +133,7 @@ export function defaultWidth(pane: PaneId): number {
   return LAYOUTS[0].columns.find((column) => column.top.includes(pane))?.width ?? 520;
 }
 
-function panelState(pane: PaneId): SerializedDockview["panels"][string] {
+export function panelState(pane: PaneId): SerializedDockview["panels"][string] {
   return {
     id: pane,
     contentComponent: PANE_COMPONENT,
@@ -136,8 +146,8 @@ function panelState(pane: PaneId): SerializedDockview["panels"][string] {
 }
 
 /** The arrangement a workspace of this size starts with, in the form the dock loads. */
-export function defaultLayout(width: number, height: number): SerializedDockview {
-  const layout = LAYOUTS.find((entry) => width >= entry.from) ?? LAYOUTS[LAYOUTS.length - 1];
+export function defaultLayout(width: number, height: number, preset: PresetId = "workspace"): SerializedDockview {
+  const layout = preset === "pob" ? { columns: POB_CLASSIC } : (LAYOUTS.find((entry) => width >= entry.from) ?? LAYOUTS[LAYOUTS.length - 1]);
   // A column left without panes goes, and the tree has its room
   const starts = (pane: PaneId) => !START_CLOSED.includes(pane);
   const shown = layout.columns.flatMap((column): Column[] => {
@@ -182,11 +192,7 @@ export function neighbour(pane: PaneId, open: ReadonlySet<PaneId>): { pane: Pane
   return null;
 }
 
-// --- the saved arrangement ---
-
-const LAYOUT_KEY = "pob.layout.v1";
-/** The sizes of the workspace this replaces, from before it had a dock. */
-const OLD_SIZES_KEY = "pob.workspace";
+// --- pop-out windows and the panes of a saved arrangement ---
 
 let popouts = 0;
 
@@ -285,32 +291,4 @@ export function withoutPanes(layout: SerializedDockview, panes: PaneId[]): Seria
     floatingGroups,
     popoutGroups,
   };
-}
-
-/** The arrangement the user left, or null when there is none that this version can show. */
-export function loadLayout(): SerializedDockview | null {
-  localStorage.removeItem(OLD_SIZES_KEY);
-  try {
-    const stored = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null") as SerializedDockview | null;
-    if (!stored?.grid || !stored.panels) return null;
-    // A pane this version doesn't have would be an empty box
-    if (Object.keys(stored.panels).some((id) => !PANES.includes(id as PaneId))) return null;
-    // Without the panes the app starts without, also in what is kept: they were open when it was saved
-    const saved = withoutPanes(stored, START_CLOSED);
-    if (saved !== stored) saveLayout(saved);
-    for (const pane of Object.keys(saved.panels)) saved.panels[pane] = { ...saved.panels[pane], ...panelState(pane as PaneId) };
-    // Every window gets a name of its own, also when two copies of the page ask for the same one (as React does in development)
-    for (const popout of saved.popoutGroups ?? []) popout.url = popoutUrl();
-    return saved;
-  } catch {
-    return null;
-  }
-}
-
-export function saveLayout(layout: SerializedDockview): void {
-  localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
-}
-
-export function forgetLayout(): void {
-  localStorage.removeItem(LAYOUT_KEY);
 }

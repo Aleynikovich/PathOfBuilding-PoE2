@@ -3,8 +3,8 @@
 # listed on purpose: ask in an issue first.
 
 [graph]
-# The program is built for Windows only; crates that only Linux or macOS builds pull in don't count
-targets = ["x86_64-pc-windows-msvc"]
+# The program is built for Windows and Linux; crates that only macOS builds pull in don't count (yet: #4)
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
 
 [licenses]
 confidence-threshold = 0.9
@@ -12,6 +12,8 @@ allow = [
     "MIT",
     "MIT-0",
     "Apache-2.0",
+    # Apache-2.0 with extra permission (no attribution needed for binaries); target-lexicon, pulled in on Linux
+    "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
