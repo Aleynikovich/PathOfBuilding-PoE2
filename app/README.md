@@ -281,11 +281,11 @@ Lua side (`src/Ext/Engine/`, runs inside each engine):
 
 Rust side (`app/engine/`):
 
-- `lua.rs` calls LuaJIT 2.1, which `build.rs` compiles from source (the `luajit-src` crate) and links into the
-  program statically, together with starwing/luautf8 (`vendor/luautf8/`, MIT), which each engine registers
-  as `lua-utf8` in `package.preload`. No `lua51.dll`, `lua-utf8.dll` or system LuaJIT is loaded. The Windows
-  engines run a newer LuaJIT build than PoB's own `lua51.dll`, which the Lua specs and `cargo test` cover.
-  Newer LuaJIT skips only a `#!` first line of a file, so `Boot.lua` blanks PoB's `#@` first lines when it loads them.
+- `lua.rs` calls LuaJIT 2.1, which `build.rs` compiles from the source in `vendor/luajit-2.1/` (commit `2460b3ff`,
+  the one PoB's own `lua51.dll` is built from) and links into the program statically, together with starwing/luautf8 (`vendor/luautf8/`, MIT), which each engine registers
+  as `lua-utf8` in `package.preload`. No `lua51.dll`, `lua-utf8.dll` or system LuaJIT is loaded. To move
+  to a newer LuaJIT, replace `vendor/luajit-2.1/` (`src/`, `dynasm/`, `COPYRIGHT`) and put the commit's timestamp
+  in `.relver`. LuaJIT after 2460b3ff skips only a `#!` first line, which breaks PoB's `#@` first lines.
 - `pool.rs` starts the engines, sends requests, and runs node power: one engine makes the plan, every engine
   works on its slice at the same time, the answers are merged. `edit` sends an edit to every engine and
   checks that they still agree; when they don't, the error names the engines, the first place the answers
