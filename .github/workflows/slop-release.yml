@@ -1,7 +1,7 @@
-# Fork-only: builds the portable Windows zip of Path of Slop.
-#  - Pushing a tag slop-vX.Y.Z makes a DRAFT GitHub release with the zip. Nothing is public until someone
+# Fork-only: builds the portable Windows zip and Linux tar.gz of Path of Slop.
+#  - Pushing a tag slop-vX.Y.Z makes a DRAFT GitHub release with both archives. Nothing is public until someone
 #    presses Publish on it.
-#  - Running it by hand (Actions tab, any branch) keeps the zip with the run for 14 days, for testers.
+#  - Running it by hand (Actions tab, any branch) keeps the archives with the run for 14 days, for testers.
 # Tags are slop-v*, never v*, so they can't collide with upstream's version tags.
 name: Release
 on:
@@ -39,7 +39,7 @@ jobs:
           npm run app:build
 
       - name: Third-party notices
-        run: python app/tools/notices.py THIRD-PARTY-NOTICES.txt
+        run: python app/tools/notices.py THIRD-PARTY-NOTICES.txt x86_64-pc-windows-msvc
 
       - name: Assemble the folder and zip it
         shell: pwsh
@@ -74,10 +74,84 @@ jobs:
           path: dist/*.zip*
           retention-days: 14
 
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      # Tauri 2's Linux prerequisites; the archive needs the system's WebKitGTK 4.1 at run time
+      - name: Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: Build the program
+        working-directory: app
+        run: |
+          npm ci
+          npm run app:build
+
+      - name: Third-party notices
+        run: python3 app/tools/notices.py THIRD-PARTY-NOTICES.txt x86_64-unknown-linux-gnu
+
+      - name: Assemble the folder and pack it
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#slop-v}"; else version="dev-${GITHUB_SHA:0:9}"; fi
+          out="dist/Path of Slop"
+          mkdir -p "$out/runtime"
+          cp app/target/release/path-of-slop "$out/"
+          # The same layout as the Windows zip
+          cp -r src "$out/src"
+          cp -r runtime/lua "$out/runtime/lua"
+          cp manifest.xml LICENSE.md THIRD-PARTY-NOTICES.txt app/licenses/GPL-3.0.txt "$out/"
+          cat > "$out/README.txt" <<EOF
+          Path of Slop $version
+
+          Run ./path-of-slop. Keep this folder together: the program needs src/ and runtime/ next to it.
+          It needs WebKitGTK 4.1 from the system: on Ubuntu 24.04, sudo apt install libwebkit2gtk-4.1-0
+          Licences: LICENSE.md (Path of Building), THIRD-PARTY-NOTICES.txt and GPL-3.0.txt.
+          Source and help: https://github.com/${GITHUB_REPOSITORY}
+          EOF
+          sed -i 's/^          //' "$out/README.txt"
+          archive="PathOfSlop-$version-linux-x86_64.tar.gz"
+          tar -C dist -czf "dist/$archive" "Path of Slop"
+          (cd dist && sha256sum "$archive" > "$archive.sha256")
+
+      - name: Keep the archive with the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: PathOfSlop-linux-x86_64
+          path: dist/*.tar.gz*
+          retention-days: 14
+
+  # One draft release holds both archives
+  release:
+    if: github.ref_type == 'tag'
+    needs: [ zip, linux ]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Get the archives
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       # Not --generate-notes: on the first release it would list every upstream pull request ever merged
       - name: Draft release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "${{ github.ref_name }}" (Get-ChildItem dist -File).FullName --draft --title "Path of Slop ${{ github.ref_name }}" --notes "Draft - write the notes before publishing."
+          gh release create "${{ github.ref_name }}" dist/* --draft --title "Path of Slop ${{ github.ref_name }}" --notes "Draft - write the notes before publishing. The Linux archive needs the system's WebKitGTK 4.1 (libwebkit2gtk-4.1-0)."

@@ -14,7 +14,8 @@ import { createContext, forwardRef, useCallback, useContext, useEffect, useImper
 import { createPortal } from "react-dom";
 import { api as backend } from "../api";
 import "./dock.css";
-import { MIN_HEIGHT, MIN_TREE, MIN_WIDTH, PANES, PANE_COMPONENT, PANE_TITLE, defaultLayout, defaultWidth, forgetLayout, layoutName, loadLayout, neighbour, popoutId, popoutUrl, saveLayout, type PaneId } from "./layout";
+import { MIN_HEIGHT, MIN_TREE, MIN_WIDTH, PANES, PANE_COMPONENT, PANE_TITLE, defaultLayout, defaultWidth, layoutName, neighbour, popoutId, popoutUrl, type PaneId } from "./layout";
+import { activeEntry, forgetLayout, loadLayout, saveLayout, setActive, setDriver } from "./layouts";
 
 export interface Pane {
   /** Shown at the right end of the header of the box the pane is in front of. */
@@ -371,8 +372,10 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const loadDefault = useCallback(() => {
     const element = root.current;
     if (!element || element.clientWidth === 0 || element.clientHeight === 0) return;
-    load(defaultLayout(element.clientWidth, element.clientHeight));
-    arrangement.current = layoutName(element.clientWidth);
+    const preset = activeEntry().preset;
+    load(defaultLayout(element.clientWidth, element.clientHeight, preset));
+    // Only the table by width follows the width of the window
+    arrangement.current = preset === "workspace" ? layoutName(element.clientWidth) : preset;
   }, [load]);
 
   const ready = useCallback((event: DockviewReadyEvent) => {
@@ -486,7 +489,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     const element = root.current!;
     const observer = new ResizeObserver(() => {
       if (custom.current || !dock.current) return;
-      if (arrangement.current !== layoutName(element.clientWidth)) loadDefault();
+      if (activeEntry().preset === "workspace" && arrangement.current !== layoutName(element.clientWidth)) loadDefault();
     });
     observer.observe(element);
     // The pop-outs go with the page, which is not the user closing them
@@ -508,6 +511,9 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       if (!api || api.getPanel(pane)) return;
       // Before the dock tells of the new pane, so that the app takes both in at once
       handlers.current.onAdd(pane);
+      // In PoB classic everything but Stats is a tab of one box: a pane comes back as a tab of it
+      const boxed = activeEntry().preset === "pob" && !group ? PANES.map((other) => api.getPanel(other)).find((panel) => panel && panel.id !== "stats")?.group : undefined;
+      const into = group ?? boxed;
       const beside = neighbour(pane, new Set(api.panels.map((panel) => panel.id as PaneId)));
       const panel = () =>
         api.addPanel({
@@ -517,10 +523,10 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
           renderer: pane === "tree" ? "always" : undefined,
           minimumWidth: pane === "tree" ? MIN_TREE : MIN_WIDTH,
           minimumHeight: MIN_HEIGHT,
-          ...(group ? { position: { referenceGroup: group } } : beside ? { position: { referencePanel: beside.pane, direction: beside.side } } : {}),
+          ...(into ? { position: { referenceGroup: into } } : beside ? { position: { referencePanel: beside.pane, direction: beside.side } } : {}),
         });
       // As a tab nothing moves; as a column of its own it takes its width from the tree
-      if (group) panel();
+      if (into) panel();
       else keepingWidths(panel, () => [api.getPanel(pane)?.group]);
     };
     return {
@@ -583,6 +589,47 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
       },
     };
   }, [shared, loadDefault]);
+
+  // The layout tabs (LayoutTabs.tsx) change the layout through this. Switching moves only the panes: the build, the
+  // power ranking and the engines are not touched.
+  useEffect(() => {
+    /** The dock as it is, a maximised box put back first (a maximised dock is not what is kept). */
+    const current = () => {
+      const api = dock.current;
+      if (!api) return null;
+      if (api.hasMaximizedGroup()) quietly(() => api.exitMaximizedGroup());
+      return api.toJSON();
+    };
+    setDriver({
+      current,
+      reset: () => {
+        forgetLayout();
+        custom.current = false;
+        loadDefault();
+      },
+      switchTo: (id) => {
+        // What the user left in the layout goes into it; a layout still as it came has nothing to keep
+        const kept = custom.current ? current() : null;
+        if (kept) saveLayout(kept);
+        setActive(id);
+        // Loading closes the pop-outs of the one left and opens those of the one entered, one after the other (popout.rs)
+        const saved = loadLayout();
+        if (saved) {
+          try {
+            load(saved);
+            custom.current = true;
+            return;
+          } catch {
+            // Written by a version that arranged things differently
+            forgetLayout();
+          }
+        }
+        custom.current = false;
+        loadDefault();
+      },
+    });
+    return () => setDriver(null);
+  }, [quietly, load, loadDefault]);
 
   return (
     <div className="workspace" ref={root}>

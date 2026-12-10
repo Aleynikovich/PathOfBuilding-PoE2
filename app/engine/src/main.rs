@@ -4,6 +4,7 @@
 //!   pob-engine bench <build.xml> [--stat Life] [--engines 1,4,8] [--runs 5]
 //!   pob-engine gems <build.xml> --group N --slot N [--kind support] [--stat CombinedDPS] [--level max] [--measure group] [--top 20] [--json]
 //!   pob-engine ask <build.xml> '<request as JSON>'...
+//!   pob-engine mem <build.xml> [--stat Life] [--engines N]
 //! All take [--engines N] [--no-pin] [--in-process] [--pob <PoB checkout>].
 
 use pob_engine::{find_pob_root, default_engine_count, Error, GemOptions, NodePower, Pool, PoolConfig, PowerNode, PowerOptions, Result};
@@ -18,6 +19,7 @@ pob-engine: Path of Building's node power, calculated on every CPU core
   pob-engine power <build.xml> [options]    list the passive nodes that give the most
   pob-engine bench <build.xml> [options]    time node power with different numbers of engines
   pob-engine gems <build.xml> [options]     rank the gems for one socket of a skill group, as PoB's gem list
+  pob-engine mem <build.xml> [options]      print each engine's memory as the system counts it, next to its Lua heap
   pob-engine ask <build.xml> <json>...      send requests to one engine and print its answers,
                                             for example '{\"cmd\":\"tree.state\"}' (see src/Ext/Engine/Engine.lua)
 
@@ -71,7 +73,7 @@ fn parse_args() -> Result<Args> {
     if command == "--help" || command == "-h" || command == "help" {
         return Err(Error::new(USAGE));
     }
-    if command != "power" && command != "bench" && command != "ask" && command != "gems" {
+    if command != "power" && command != "bench" && command != "ask" && command != "gems" && command != "mem" {
         return Err(Error::new(format!("unknown command '{command}'\n\n{USAGE}")));
     }
     let mut args = Args { command, build: PathBuf::new(), requests: Vec::new(), stat: None, top: 20, sort_by_power: false, max_depth: None, json: false, group: None, slot: None, kind: None, level: None, measure: None, engines: Vec::new(), runs: 5, pin: true, in_process: false, pob: None };
@@ -330,6 +332,51 @@ fn run_ask(args: &Args) -> Result<()> {
     Ok(())
 }
 
+/// One engine's memory at five moments: with PoB booted, with the build loaded, after a node power run, after
+/// the collection the window asks for once a run is over, and after a second run and collection. The private
+/// memory is what is left on the PC when the process ends (see memory.rs for what that is on each system).
+fn run_mem(args: &Args) -> Result<()> {
+    let mut config = PoolConfig::new(find_pob_root(args.pob.as_deref())?);
+    config.engines = args.engines.first().copied().unwrap_or(1);
+    config.pin = args.pin;
+    config.in_process = args.in_process;
+    config.idle_gc = false;
+    let mut pool = Pool::start(config)?;
+    let options = PowerOptions { stat: args.stat.clone(), max_depth: args.max_depth };
+
+    println!("Memory per engine process, in MB, as {} counts it. {} engines.", std::env::consts::OS, pool.len());
+    println!(
+        "private = {} (memory only the process holds: add this up over engines); resident = in RAM, shared libraries included{}.",
+        pob_engine::PRIVATE_MEMORY_NAME,
+        if cfg!(target_os = "linux") { "; pss = resident with shared pages split between the processes that map them" } else { "" }
+    );
+    println!("Lua heap = collectgarbage(\"count\") of the engine.");
+    println!();
+    println!("{:<34}  {:>9}  {:>9}  {:>9}  {:>9}", "Engine 0, after", "Lua heap", "private", "resident", "pss");
+    let show = |pool: &Pool, point: &str| -> Result<()> {
+        let all = pool.memory()?;
+        let first = &all[0];
+        let pss = first.proportional_mb.map_or("-".to_string(), |pss| format!("{pss:.0}"));
+        println!("{:<34}  {:>9.0}  {:>9.0}  {:>9.0}  {:>9}", point, first.heap_mb, first.private_mb, first.resident_mb, pss);
+        if all.len() > 1 {
+            let sum = |value: fn(&pob_engine::EngineMemory) -> f64| all.iter().map(value).sum::<f64>();
+            println!("{:<34}  {:>9.0}  {:>9.0}  {:>9.0}", format!("  all {} engines", all.len()), sum(|m| m.heap_mb), sum(|m| m.private_mb), sum(|m| m.resident_mb));
+        }
+        Ok(())
+    };
+    show(&pool, "start, no build loaded")?;
+    pool.load_build_file(&args.build)?;
+    show(&pool, "the build loaded")?;
+    pool.node_power(&options)?;
+    show(&pool, "a node power run")?;
+    pool.collect_garbage()?;
+    show(&pool, "  and the collection")?;
+    pool.node_power(&options)?;
+    pool.collect_garbage()?;
+    show(&pool, "a second run and collection")?;
+    Ok(())
+}
+
 fn run_bench(args: &Args) -> Result<()> {
     let root = find_pob_root(args.pob.as_deref())?;
     let counts = if args.engines.is_empty() { vec![1, default_engine_count()] } else { args.engines.clone() };
@@ -398,6 +445,7 @@ fn main() -> ExitCode {
     let outcome = parse_args().and_then(|args| match args.command.as_str() {
         "bench" => run_bench(&args),
         "ask" => run_ask(&args),
+        "mem" => run_mem(&args),
         "gems" => run_gems(&args),
         _ => run_power(&args),
     });

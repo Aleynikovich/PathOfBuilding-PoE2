@@ -49,6 +49,7 @@
 --   build.ascendancy { name }               -> { summary, state }   change ascendancy, or "None"
 --   build.level  { level } | { auto = true } -> { summary, state }   character level (Manual), or back to Auto
 --   gc                                      -> { heapMB }      full garbage collection; send it while idle
+--   mem                                     -> { heapMB }      the Lua heap as it is, nothing collected (pob-engine mem)
 --   gameart.tables                          -> { tables }      the game's data tables gameart.map reads, as <name>.datc64
 --   gameart.map  { dir }                    -> { map = { bases, uniques, runes, icons, tabs, gemTabs, supports, counts, problems } }   art and size of items, the Gemcutting window's tabs and the support icons, from those tables in dir; see Ext/Engine/GameArt.lua
 -- Every answer has ok = true, or ok = false and error = "...".
@@ -385,6 +386,10 @@ end
 handlers["gc"] = function()
 	collectgarbage("collect")
 	collectgarbage("collect")
+	return { heapMB = collectgarbage("count") / 1024 }
+end
+
+handlers["mem"] = function()
 	return { heapMB = collectgarbage("count") / 1024 }
 end
 

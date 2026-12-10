@@ -305,6 +305,96 @@ textarea:focus {
   margin-left: auto;
 }
 
+/* The layouts: a tab each (panels/LayoutTabs.tsx) */
+.layout-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-left: 16px;
+}
+
+.layout-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+}
+
+.layout-tab.on {
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+.layout-tab:hover:not(.on) {
+  background: var(--hover);
+}
+
+.layout-label,
+.layout-more,
+.layout-add {
+  height: 100%;
+  background: none;
+  border: 0;
+  white-space: nowrap;
+}
+
+.layout-label {
+  max-width: 150px;
+  padding: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.layout-more {
+  padding: 0 6px 0 0;
+  color: var(--dim);
+}
+
+.layout-more:hover {
+  color: var(--gold-bright);
+}
+
+.layout-add {
+  width: 26px;
+  color: var(--dim);
+  font-size: 15px;
+}
+
+.layout-add:hover {
+  color: var(--gold-bright);
+}
+
+.layout-name {
+  width: 130px;
+  height: 100%;
+  padding: 0 8px;
+  background: var(--bg);
+  border: 0;
+  color: var(--text);
+}
+
+.layout-menu {
+  top: 28px;
+  right: auto;
+  left: 0;
+  z-index: 1;
+}
+
+.menu-ask {
+  max-width: 230px;
+  padding: 5px 14px 7px 8px;
+  color: var(--dim);
+  white-space: normal;
+}
+
+.menu-pop button:disabled {
+  color: var(--faint);
+}
+
 .engines {
   margin-left: 10px;
   color: var(--faint);

@@ -45,6 +45,19 @@ What it does today:
   or hides each pane, and "Reset layout" goes back to the arrangement for the window's width. Until you
   change the arrangement it follows the window's width; after that it is saved, pop-outs included, and comes
   back when the app starts.
+- **Has layout tabs.** The top bar shows a tab for each layout: a named arrangement of the panes. A click
+  switches the whole window to it, in a moment and without touching the build, node power, undo or the
+  engines: only where the panes are changes. A layout keeps its own panes, box sizes, tabs, floating boxes
+  and pop-out windows. Switching closes the pop-outs of the layout you leave and opens those of the one you
+  enter. Two layouts come with the app. **Workspace** is the arrangement above, chosen by the window's width.
+  **PoB classic** is PoB's own window: Stats is a column on the left, and Tree, Skills, Gear, Calcs and
+  Config share one big box as tabs, in that order, with Best next nodes as a tab after them that starts
+  closed. Only the arrangement copies PoB; the look is still the game's. "+" at the end of the tabs adds a
+  layout copied from the one in use. A tab's menu (right click, or the dots on the tab in use; double click
+  renames) renames, duplicates, resets (back to the arrangement it came with) or deletes it. Deleting one of
+  the two that come with the app asks first, and the last layout can't be deleted. The Layout menu acts on the
+  layout in use. The layouts and the one in use are saved and come back when the app starts. An arrangement
+  saved before there were layouts becomes the Workspace layout.
 - **Shows the game's own pictures.** Item art, skill icons, gem art, the frames of the game's interface and
   its Fontin fonts are read at run time from your own Path of Exile 2 install, on the same PC. None of them is
   in this repository or shipped with the app. It needs the Steam version of the game (the standalone client
@@ -168,8 +181,11 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   the look's stylesheets: shared, gear, skills, picker and builds.
 - The workspace is [dockview](https://dockview.dev) (`dockview-react`, pinned to one exact version), themed
   with our own CSS in `panels/dock.css`. `panels/layout.ts` holds the table of first arrangements by width
-  and the saved arrangement (local storage, `pob.layout.v1`); `panels/Workspace.tsx` hosts the dock, the box
-  headers and the pop-outs. The panes keep running in the main page: a pop-out window is
+  and PoB classic's columns; `panels/layouts.ts` holds the set of layouts, the one in use and what is saved of
+  each (local storage, `pob.layouts.v1`; the older `pob.layout.v1` is read once and becomes the Workspace
+  layout); `panels/LayoutTabs.tsx` is the tabs in the top bar; `panels/Workspace.tsx` hosts the dock, the box
+  headers and the pop-outs, and switches layouts (the dock's `toJSON` saved into the layout left, `fromJSON` of
+  the one entered; the pop-out windows close and open one after the other, as for any change of arrangement). The panes keep running in the main page: a pop-out window is
   `public/popout.html`, an empty page the main page draws into, so the tree keeps its renderer and its
   artwork on the graphics card when it moves to another window.
 - Pop-out windows: Tauri only lets a page open a window when the main window is built in code with a handler
@@ -222,8 +238,8 @@ a share of the passive tree. The results are the same numbers PoB itself produce
 
 ## Engines on demand
 
-Every engine is a whole copy of PoB, so engines cost memory: about 0.15 GB of Lua memory each on the PCs below,
-and the process around it is bigger (issue #7 looks into that). The window keeps that low while you aren't asking for node power or gem power:
+Every engine is a whole copy of PoB, so engines cost memory: about 0.15 GB of live Lua data each, and 0.3 GB
+for the process around it (see "Memory per engine" below). The window keeps that low while you aren't asking for node power or gem power:
 
 - One engine, engine 0, runs from the start. It serves the build, its stats, the calcs, the tree and every
   tooltip.
@@ -272,6 +288,8 @@ app\target\release\pob-engine.exe power <build.xml> --stat CombinedDPS
 - `--sort power` ranks by the single best node instead of the best gain per point.
 - `--json` prints every node instead of a table.
 - `pob-engine bench <build.xml>` times node power with different numbers of engines.
+- `pob-engine mem <build.xml>` prints what each engine process uses, as the system counts it, next to the
+  Lua heap (see "Memory per engine").
 - `pob-engine ask <build.xml> <request>...` sends JSON requests to one engine and prints the answers, for
   working on the engine: `pob-engine ask build.xml "{\"cmd\":\"tree.state\"}"`.
 - `pob-engine --help` lists the rest.
@@ -323,8 +341,91 @@ What decides the speed, each measured:
   processes, 0.62 s. Engines in one process compete for that process's memory bookkeeping.
 - **Garbage collection while idle.** One whole-tree run produces about 560 MB of garbage. The pool tells
   the engines to collect it after a run, while nobody waits, so the collector doesn't step in during the next.
+  (Memory: during a run the engine also collects whenever its heap grew by 128 MB; see "Memory per engine".)
 - **It doesn't scale to 8 times.** With all 8 cores busy each engine runs at about 60% of its solo speed:
   PoB's calculation is limited by memory and cache, which the cores share.
+
+### Memory per engine
+
+`pob-engine mem <build.xml> [--engines N]` starts N engines (default 1), loads the build, runs node power
+twice and prints, for engine 0 (and the total over all engines), the memory after each step. It is the same
+on every system; only the name of the number differs, because each system counts memory its own way:
+
+| Column | Linux | Windows | macOS |
+|---|---|---|---|
+| private | `Private_Dirty` (`/proc/self/smaps_rollup`) | `PrivateUsage` (`GetProcessMemoryInfo`) | `phys_footprint` (`proc_pid_rusage`) |
+| resident | `Rss` | working set | resident size |
+| pss | `Pss`: resident with each shared page split between the processes that map it | | |
+
+"Private" is memory only that process holds: it is what the PC gets back when the engine stops, and the number to add up over engines.
+"Resident" also counts the shared libraries, which several processes map once, so it is what Task Manager's
+Working set shows and it is higher. "Lua heap" is `collectgarbage("count")` inside the engine. The Windows and macOS
+readers are written the same way but have only been run on Linux so far.
+
+Linux, i9-14900HX, release build, `witch61.xml`, 2026-12-10, MB for engine 0. The run is the whole tree in one
+engine (`--engines 1`), where one engine has all the garbage; with 8 engines each has an eighth.
+The collection is the one the pool asks for after every run (`idle_gc`):
+
+| Point | Lua heap | Private, before | Private, after | Resident, after |
+|---|---|---|---|---|
+| Started, no build | 305 / 192 | 341 | 248 | 252 |
+| Build loaded | 339 / 226 | 372 | 253 | 257 |
+| Node power run, 1 engine | 667 / 308 | 728 | 389 | 392 |
+| ...and the collection | 156 / 155 | 725 | 387 | 390 |
+| Second run and collection | 156 / 156 | 754 | 388 | 391 |
+| With 8 engines, after a run and the collection, one engine | 155 / 154 | 440 | 290 | 293 |
+| With 8 engines, all together | 1235 / 1232 | 3537 | 2186 | 2216 |
+
+(Lua heap: before / after. Before is the state of PR #14.) So the Lua data is 155 MB and always was; the rest
+was other things:
+
+- **The collector let garbage pile up, and the process kept it.** An engine returns nothing to the system
+  after it has used it. Booting PoB made 150 MB of garbage on top of 150 MB of live data, because
+  `Launch.lua` asks the collector to wait until the heap is four times what is alive. And a node power run
+  makes about 560 MB of garbage which LuaJIT's collector does not catch up with while compiled code runs: the heap
+  reached 670 MB whatever pause and step settings were tried (they only work on code the interpreter runs).
+  This was most of the difference between the Lua heap (156 MB after collecting) and the process (330 to
+  750 MB). The fix is in Lua: the boot collects more often (`Boot.lua`, `BOOT_GC_PAUSE`), and node power
+  collects every time the heap has grown by 128 MB, between two nodes (`NodePower.lua`). The numbers are
+  unchanged (the same nodes and powers as before for the combined view, Life and FullDPS, with 1 and 8
+  engines). Starting 8 engines takes the same time. One whole-tree run in one engine takes 0.4 s longer
+  (3.2 s to 3.6 s) for its four collections; 8 engines take the same time as before (0.55 s median).
+- **Freed memory the allocator keeps.** After the heap shrinks again the process stays as big as its peak:
+  LuaJIT's own allocator only gives back whole mappings. Linux's own `malloc` with `malloc_trim` after
+  each collection did give it back (290 to 215 MB per engine after a run) but made node power 20% slower
+  (0.69 s against 0.57 s with 8 engines), so it is not used. What is left after this change is this: the
+  engine peaks at about 130 MB over its live data and keeps that.
+- **The shared libraries of the window's program.** In the window an engine is the window's own program started
+  again, so it maps WebKitGTK, GTK and the graphics driver too. Measured with the same engine, run by the window
+  program instead of `pob-engine`: 70 MB more resident (54 MB of it shared libraries, the same pages in all
+  engines) and 16 MB more private (relocations of those libraries). On this PC the biggest of them in `smaps` are
+  the NVIDIA driver's `libnvidia-gpucomp` (22 MB) and `libwebkit2gtk` (10 MB). Over 8 engines that is about 130 MB of real
+  memory and 560 MB of what a task manager lists. A small worker program next to the window would take it away;
+  that means shipping a second program, so it is not done yet.
+- **Machine code and things PoB loads but the engine doesn't use**: not a cause. LuaJIT's machine code is
+  under 10 MB (the one `r-xp` mapping that isn't a library). The other big mappings are all the Lua heap.
+- **Windows' 0.13 GB per engine** in "Measured" above was measured before LuaJIT was built in, and it is not
+  written down which number it was (probably Task Manager). It cannot be compared with these; the Windows
+  run below replaces it.
+
+Measured on Windows 11, `pob-engine.exe mem ..\spec\System\fixtures\Engine\witch61.xml`, release build with the
+built-in LuaJIT. "Private" is `PrivateUsage` (`K32GetProcessMemoryInfo`), "resident" is the working set. Both match
+what `Get-Process` shows for the engine processes (`PrivateMemorySize64`, `WorkingSet64`) during the run: 255 to
+283 MB each with 8 engines, 383 and 386 MB with one. In MB, engine 0 (and the sum of all engines):
+
+| after | Lua heap | private | resident |
+| --- | --- | --- | --- |
+| start, no build loaded | 206 (1575) | 244 (1962) | 247 (1988) |
+| the build loaded | 174 (1569) | 259 (2032) | 263 (2057) |
+| a node power run | 251 (1974) | 278 (2195) | 281 (2221) |
+| and the collection | 154 (1230) | 276 (2173) | 279 (2200) |
+| a second run and collection | 154 (1230) | 276 (2174) | 279 (2201) |
+
+With `--engines 1` (one engine, the whole-tree run): private 248, 251, 385, 382, 383 MB for the same five rows;
+resident 251, 254, 388, 385, 386 MB.
+
+Private memory does not go down after the collection on Windows (276 MB, Lua heap 154 MB): the heap is freed
+inside LuaJIT but the process keeps the pages. Eight engines cost about 2.2 GB private.
 
 ## How it works
 
@@ -335,7 +436,7 @@ Lua side (`src/Ext/Engine/`, runs inside each engine):
 - `Engine.lua` answers JSON requests: `load` a build's XML, `summary`, `save`, `power.plan`, `power.run`,
   `power.stats`, `tree`, the tree edits and `tree.preview`, `sheet` and its edits (`skills.main`,
   `config.set`, the gem edits), `undo` and `redo`, the `gems.` requests, the `build.` requests, the `gameart.`
-  requests, `gc`. The list is at the top of the file.
+  requests, `gc`, `mem`. The list is at the top of the file.
 - `Tree.lua` gives the passive tree as plain data, with the artwork PoB draws each part with and where, and
   makes the edits, with upstream's `PassiveSpec` doing the allocating, so the rules are PoB's. It also works
   out what a node would change, from PoB's own node tooltip, without touching the build. And it makes every
