@@ -149,7 +149,7 @@
 .gc-tabs-divider { flex: none; height: 22px; margin: 0 -8px 0 -10px; background: var(--ui-gc-tabs-divider) 0 30% / 100% auto no-repeat; }
 .noart .gc-tabs { border-right: 1px solid var(--line-strong); }
 .noart .gc-tab { border: 1px solid var(--line); }
-.noart .gc-tab img { display: none; }
+.noart .gc-tab > :first-child { display: none; }
 .noart .gc-tab { grid-template-columns: minmax(0, 1fr) auto; }
 .noart .gc-tab.is-match { border-color: var(--gold); }
 .noart .gc-tabs-divider { height: 1px; margin: 6px 0; background: var(--line-strong); }
