@@ -35,6 +35,37 @@ local function jsonArray(list)
 	return setmetatable(list, { __jsontype = "array" })
 end
 
+-- Where the build's ascendancy is drawn. PoB's tree data has every ascendancy on a ring outside the tree, each on a
+-- disc of its art (Export/Scripts/passivetree.lua moves them there); the game shows the chosen one inside the circle
+-- in the middle, where PoB already draws its art. Moving its nodes by the distance between the two discs puts them
+-- there, each start node just inside the class start. Only what a view gets moves: upstream's tree keeps its
+-- positions, which jewel radii and paths are worked out from.
+-- ascendancyName -> { dx, dy }; empty for a build without an ascendancy
+local function ascendancyShifts(spec)
+	local tree = spec.tree
+	local class = tree.classes[spec.curClassId]
+	local ascendClass = class and spec.curAscendClassId ~= 0 and class.classes[spec.curAscendClassId]
+	local shifts = { }
+	if ascendClass and ascendClass.id and ascendClass.background and class.background then
+		local scale = tree.scaleImage
+		local shift = { (class.background.x - ascendClass.background.x) * scale, (class.background.y - ascendClass.background.y) * scale }
+		shifts[ascendClass.id] = shift
+		-- One that takes another's place (Abyssal Lich for Lich) uses that one's nodes, which keep its name
+		if ascendClass.replace then
+			shifts[ascendClass.replace] = shift
+		end
+	end
+	return shifts
+end
+
+local function shiftOf(shifts, ascendancyName)
+	local shift = ascendancyName and shifts[ascendancyName]
+	if shift then
+		return shift[1], shift[2]
+	end
+	return 0, 0
+end
+
 -- Nodes a tree view shows: the ones upstream's view lets the cursor hover, plus the class and ascendancy starts
 local function shown(node)
 	return node.group and node.x and node.y and not node.isProxy and not node.group.isProxy and node.type ~= "OnlyImage"
@@ -74,7 +105,7 @@ end
 
 -- Every connection between two shown nodes, once: { idA, idB } for a straight line, { idA, idB, cx, cy, r } for
 -- the shorter arc between them on the circle around (cx, cy). Same rules as PassiveTree:BuildConnector.
-local function links(spec)
+local function links(spec, shifts)
 	local tree = spec.tree
 	local list, seen = { }, { }
 	local ids = { }
@@ -93,6 +124,7 @@ local function links(spec)
 				and node.ascendancyName == other.ascendancyName and not node.classesStart and not other.classesStart then
 				seen[key] = true
 				local link = { node.id, other.id }
+				local sx, sy = shiftOf(shifts, node.ascendancyName)
 				local orbit = connection.orbit or 0
 				if orbit ~= 0 and tree.orbitRadii[m_abs(orbit) + 1] then
 					local r = tree.orbitRadii[m_abs(orbit) + 1] * tree.scaleImage
@@ -100,13 +132,13 @@ local function links(spec)
 					local dist = m_sqrt(dx * dx + dy * dy)
 					if dist > 0 and dist < r * 2 then
 						local perp = m_sqrt(r * r - dist * dist / 4) * (orbit > 0 and 1 or -1)
-						link[3] = round(node.x + dx / 2 + perp * (dy / dist))
-						link[4] = round(node.y + dy / 2 - perp * (dx / dist))
+						link[3] = round(node.x + sx + dx / 2 + perp * (dy / dist))
+						link[4] = round(node.y + sy + dy / 2 - perp * (dx / dist))
 						link[5] = round(r)
 					end
 				elseif orbit == 0 and node.g == other.g and node.o == other.o and node.o > 0 then
-					link[3] = round(node.group.x * tree.scaleImage)
-					link[4] = round(node.group.y * tree.scaleImage)
+					link[3] = round(node.group.x * tree.scaleImage + sx)
+					link[4] = round(node.group.y * tree.scaleImage + sy)
 					link[5] = round(tree.orbitRadii[node.o + 1] * tree.scaleImage)
 				end
 				t_insert(list, jsonArray(link))
@@ -176,23 +208,25 @@ local function images(tree)
 	return jsonArray(files), assets
 end
 
-local function roundAll(list)
+-- The corners of a quad, x1, y1 ... x4, y4, moved by sx, sy
+local function roundAll(list, sx, sy)
 	local out = { }
 	for index = 1, 8 do
-		out[index] = round(list[index])
+		out[index] = round(list[index] + (index % 2 == 1 and sx or sy))
 	end
 	return jsonArray(out)
 end
 
--- What doesn't depend on the build: group backgrounds, the faint images in the middle of groups, and the connecting
--- lines as the quads PassiveTree:BuildConnector made.
+-- What doesn't change with allocation: group backgrounds, the faint images in the middle of groups, and the
+-- connecting lines as the quads PassiveTree:BuildConnector made.
 --   groups     = { { x, y, image, halfWidth, halfHeight, isHalf }, ... }   isHalf: the image is the top half; the
 --                bottom half is the same image upside down
 --   decor      = { { x, y, image, halfWidth, halfHeight, nodeId }, ... }   drawn at 15% opacity
 --   connectors = { { idA, idB, ascendancy, images, quads, texture }, ... } images and quads per state in the order
 --                Normal, Intermediate, Active; one quad when all three are the same. A quad is x1, y1 ... x4, y4;
 --                texture is its s1, t1 ... s4, t4.
-local function artwork(spec)
+-- What belongs to the build's ascendancy is moved to the middle with its nodes (ascendancyShifts).
+local function artwork(spec, shifts)
 	local tree = spec.tree
 	local scale = tree.scaleImage
 	local groups, decor, connectors = { }, { }, { }
@@ -205,6 +239,8 @@ local function artwork(spec)
 			if background.offsetX and background.offsetY then
 				x, y = group.x + background.offsetX, group.y + background.offsetY
 			end
+			local sx, sy = shiftOf(shifts, group.ascendancyName)
+			x, y = x + sx, y + sy
 			t_insert(groups, jsonArray({ round(x), round(y), background.image, asset.width * scale, asset.height * scale, background.isHalfImage ~= nil }))
 		end
 	end
@@ -218,7 +254,8 @@ local function artwork(spec)
 	for id, node in pairs(spec.nodes) do
 		if node.type == "OnlyImage" and node.x and node.y and findAsset(tree, node.activeEffectImage) then
 			local size = halfSize(tree, node.activeEffectImage, node.targetSize)
-			t_insert(decor, jsonArray({ round(node.x), round(node.y), node.activeEffectImage, size[1], size[2], id }))
+			local sx, sy = shiftOf(shifts, node.ascendancyName)
+			t_insert(decor, jsonArray({ round(node.x + sx), round(node.y + sy), node.activeEffectImage, size[1], size[2], id }))
 		end
 	end
 	t_sort(decor, function(a, b)
@@ -227,9 +264,10 @@ local function artwork(spec)
 
 	for _, connector in ipairs(tree.connectors) do
 		local names, quads, same = { }, { }, true
+		local sx, sy = shiftOf(shifts, connector.ascendancyName)
 		for index, state in ipairs(STATES) do
 			names[index] = assetName(tree, connector.assetNames[state]) or false
-			quads[index] = roundAll(connector.vert[state])
+			quads[index] = roundAll(connector.vert[state], sx, sy)
 			same = same and connector.vert[state] == connector.vert.Normal
 		end
 		local texture = { }
@@ -303,9 +341,11 @@ local function nodeArt(tree, node, entry)
 end
 
 -- The large images behind the tree, in drawing order: the art of the class or ascendancy in the middle with its
--- frame, then the disc of every ascendancy. { image, x, y, halfWidth, halfHeight, angle, brightness }.
--- Also the ascendancies PoB leaves out because another one stands in their place.
-local function backdrop(spec)
+-- frame, then the disc of every ascendancy on the ring around the tree. { image, x, y, halfWidth, halfHeight, angle,
+-- brightness }. Also the ascendancies a view hides: those PoB leaves out because another one stands in their place,
+-- and, once the build has an ascendancy, every other one, as in the game. The build's own has no disc: its nodes
+-- are in the middle, on its art (ascendancyShifts).
+local function backdrop(spec, shifts)
 	local tree = spec.tree
 	local scale = tree.scaleImage
 	local sprites, hidden = { }, { }
@@ -335,15 +375,12 @@ local function backdrop(spec)
 		t_insert(names, name)
 	end
 	t_sort(names)
+	local ascended = next(shifts) ~= nil
 	for _, name in ipairs(names) do
 		local ascendancy = tree.ascendNameMap[name].ascendClass
-		local drawn = true
-		if ascendancy.replaceBy and ascendancy.replaceBy == spec.curAscendClassBaseName then
-			drawn = false
-		elseif ascendancy.replace and name ~= spec.curAscendClassBaseName then
-			drawn = false
-		end
-		if not drawn then
+		if shifts[name] or not ascendancy.id then
+			-- The build's own, or the one whose nodes it uses (Lich for Abyssal Lich), or the "None" every class has
+		elseif ascended or (ascendancy.replaceBy and ascendancy.replaceBy == spec.curAscendClassBaseName) or (ascendancy.replace and name ~= spec.curAscendClassBaseName) then
 			t_insert(hidden, name)
 		elseif ascendancy.background and findAsset(tree, ascendancy.background.image) then
 			local background = ascendancy.background
@@ -365,6 +402,9 @@ end
 --   depends = { { id, id2, ... }, ... }  for allocated nodes that others hang from: the nodes that go with it
 --   jewels  = { { id, image }, ... }     the jewel shown in an allocated socket
 --   backdrop, hiddenAscendancies         see backdrop() above
+--   ownAscendancies = { name, ... }      the ascendancies whose nodes Tree.Export moved to the middle: the build's
+--                                        own and the one whose nodes it uses (Abyssal Lich uses Lich's). Empty
+--                                        without an ascendancy.
 function Tree.State(build)
 	local spec = build.spec
 	local tree = spec.tree
@@ -406,7 +446,13 @@ function Tree.State(build)
 	t_sort(reach, byId)
 	t_sort(depends, byId)
 	t_sort(jewels, byId)
-	local backdropSprites, hiddenAscendancies = backdrop(spec)
+	local shifts = ascendancyShifts(spec)
+	local backdropSprites, hiddenAscendancies = backdrop(spec, shifts)
+	local own = { }
+	for name in pairs(shifts) do
+		t_insert(own, name)
+	end
+	t_sort(own)
 
 	-- The limits PoB warns about (buildMode:EstimatePlayerProgress)
 	local used, ascUsed, _, _, weaponSet1Used, weaponSet2Used = spec:CountAllocNodes()
@@ -425,6 +471,7 @@ function Tree.State(build)
 		jewels = jsonArray(jewels),
 		backdrop = backdropSprites,
 		hiddenAscendancies = hiddenAscendancies,
+		ownAscendancies = jsonArray(own),
 		points = {
 			used = used - m_min(weaponSet1Used or 0, weaponSet2Used or 0),
 			max = 99 + (build.maxWeaponSets or 0) + (output.ExtraPoints or 0),
@@ -443,9 +490,11 @@ function Tree.State(build)
 end
 
 -- The whole tree: every shown node with its position, text and images, the connections, the artwork around the
--- nodes, and the state above.
+-- nodes, and the state above. The build's ascendancy is in the middle (ascendancyShifts), so positions depend on
+-- the ascendancy: a view must take the tree again when it changes.
 function Tree.Export(build)
 	local spec = build.spec
+	local shifts = ascendancyShifts(spec)
 	local nodes = { }
 	for id, node in pairs(spec.nodes) do
 		if shown(node) then
@@ -453,10 +502,11 @@ function Tree.Export(build)
 			for index, line in ipairs(node.sd or { }) do
 				stats[index] = tostring(line)
 			end
+			local sx, sy = shiftOf(shifts, node.ascendancyName)
 			local entry = {
 				id = id,
-				x = round(node.x),
-				y = round(node.y),
+				x = round(node.x + sx),
+				y = round(node.y + sy),
 				type = node.type,
 				name = node.dn,
 				stats = jsonArray(stats),
@@ -474,8 +524,8 @@ function Tree.Export(build)
 	return {
 		version = spec.treeVersion,
 		nodes = jsonArray(nodes),
-		links = links(spec),
-		art = artwork(spec),
+		links = links(spec, shifts),
+		art = artwork(spec, shifts),
 		classStart = class and class.startNodeId or nil,
 		state = Tree.State(build),
 	}
@@ -502,7 +552,8 @@ function Tree.Alloc(build, id, attribute)
 	if not node.path then
 		error(tostring(node.dn).." can't be reached from the allocated tree", 0)
 	end
-	if node.ascendancyName and node.ascendancyName ~= spec.curAscendClassBaseName
+	-- As PassiveTreeView decides: an ascendancy that takes another's place (Abyssal Lich) has that one's nodes
+	if node.ascendancyName and node.ascendancyName ~= (spec.curAscendClass and spec.curAscendClass.replace or spec.curAscendClassBaseName)
 		and not (spec.curSecondaryAscendClass and node.ascendancyName == spec.curSecondaryAscendClass.id) then
 		error(tostring(node.dn).." belongs to another ascendancy ("..tostring(node.ascendancyName)..")", 0)
 	end
@@ -635,6 +686,92 @@ function Tree.Redo(build)
 	end
 	build.spec:Redo()
 	rebuild(build)
+end
+
+-- Every engine must visit the tree's nodes in the same order: PoB lists each node's neighbours in that order
+-- (PassiveTree builds linkedId by pairs() over its nodes), and its path search tries the neighbours in that order
+-- (PassiveSpec:BuildNodePathsToRootNodes), so of two equally short ways to a node it takes the first it tries: that is
+-- the node's `via`, and the nodes an allocation takes.
+-- Upstream's loading ends with `self.nodes.root = nil`, for an entry the tree data no longer has. LuaJIT makes room
+-- for a missing key even when it is set to nil, at the place the key's hash points to, and the hash of a string comes
+-- from a seed LuaJIT draws at random in every process. In about one process in eight that place holds a node that
+-- isn't at its own, which LuaJIT moves, and pairs() visits the nodes in another order from then on. Setting a missing
+-- key to nil changes nothing in Lua, so the node table ignores it while the tree loads, and every engine visits the
+-- nodes in the order of the data file, as PoB does in most processes.
+local NIL_FOR_MISSING_KEYS_CHANGES_NOTHING = {
+	__newindex = function(nodes, key, value)
+		if value ~= nil then
+			rawset(nodes, key, value)
+		end
+	end,
+}
+
+-- Calls `load`. While it runs, the `nodes` table of whatever a chunk compiled with loadstring returns ignores nil for
+-- keys it doesn't have (PassiveTree compiles its data with loadstring). Returns what `load` returns and how many node
+-- tables did.
+function Tree.LoadGuarded(load)
+	local compile = loadstring
+	local guarded = { }
+	local function guard(result, ...)
+		if type(result) == "table" and type(result.nodes) == "table" and not getmetatable(result.nodes) then
+			setmetatable(result.nodes, NIL_FOR_MISSING_KEYS_CHANGES_NOTHING)
+			t_insert(guarded, result.nodes)
+		end
+		return result, ...
+	end
+	loadstring = function(...)
+		local chunk, err = compile(...)
+		if not chunk then
+			return chunk, err
+		end
+		return function(...)
+			return guard(chunk(...))
+		end
+	end
+	local ok, result = pcall(load)
+	loadstring = compile
+	for _, nodes in ipairs(guarded) do
+		setmetatable(nodes, nil)
+	end
+	if not ok then
+		error(result, 0)
+	end
+	return result, #guarded
+end
+
+-- Makes main:LoadTree load every tree that way, and loads the trees PoB loaded before this (the latest one, when it
+-- started) again. Such a tree has `steadyNodes` set. `build`, made before, keeps the tree it was made with; every
+-- build loaded afterwards gets the tree loaded again.
+function Tree.LoadTreesSteadily(main, build)
+	local upstream = main.upstreamLoadTree or main.LoadTree
+	main.upstreamLoadTree = upstream
+	function main:LoadTree(treeVersion)
+		if self.tree[treeVersion] then
+			return upstream(self, treeVersion)
+		end
+		local tree, guarded = Tree.LoadGuarded(function()
+			return upstream(self, treeVersion)
+		end)
+		if tree then
+			tree.steadyNodes = guarded > 0
+		end
+		return tree
+	end
+	local again = { }
+	for treeVersion, tree in pairs(main.tree) do
+		if not tree.steadyNodes then
+			t_insert(again, treeVersion)
+		end
+	end
+	t_sort(again)
+	for _, treeVersion in ipairs(again) do
+		main.tree[treeVersion] = nil
+		main:LoadTree(treeVersion)
+	end
+	-- Loading a tree sets the jewel radii of its version (data.setJewelRadiiGlobally): back to the build's
+	if #again > 0 and build and build.spec then
+		main:LoadTree(build.spec.treeVersion)
+	end
 end
 
 return Tree

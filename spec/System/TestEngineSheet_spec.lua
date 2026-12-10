@@ -64,6 +64,9 @@ describe("Engine sheet", function()
 			end
 		end
 		assert.is_table(summary.warnings)
+		-- The Spirit left over, for the skills
+		assert.is_number(summary.stats.SpiritUnreserved)
+		assert.are.equal(build.calcsTab.mainOutput.SpiritUnreserved, summary.stats.SpiritUnreserved)
 	end)
 
 	it("lists the skill groups and makes another one the main skill", function()
@@ -125,6 +128,323 @@ describe("Engine sheet", function()
 			end
 			assert.is_truthy(table.concat(text, "\n"):find(item.baseName, 1, true), entry.slot.." doesn't name its item")
 		end
+	end)
+
+	-- The sheet's items by slot
+	local function itemsBySlot()
+		local bySlot = { }
+		for _, entry in ipairs(ok({ cmd = "sheet" }).sheet.items) do
+			bySlot[entry.slot] = entry
+		end
+		return bySlot
+	end
+
+	-- Puts a new item into a slot the way PoB's Items tab does, and recalculates
+	local function equip(slotName, raw)
+		local itemsTab = build.itemsTab
+		local item = new("Item"):Item(raw)
+		item:NormaliseQuality()
+		itemsTab:AddItem(item, true)
+		itemsTab.slots[slotName]:SetSelItemId(item.id)
+		itemsTab:PopulateSlots()
+		itemsTab:AddUndoState()
+		build.buildFlag = true
+		runCallback("OnFrame")
+		return item
+	end
+
+	-- Ticks or unticks a flask's or charm's "Activate" box, as its checkbox does
+	local function activate(slotName, state)
+		local slot = build.itemsTab.slots[slotName]
+		slot.active = state
+		build.itemsTab.activeItemSet[slotName].active = state
+		build.buildFlag = true
+		runCallback("OnFrame")
+	end
+
+	it("describes every item the way PoB's own objects do", function()
+		local itemsTab = build.itemsTab
+		local items = ok({ cmd = "sheet" }).sheet.items
+		local runes, flasks = 0, 0
+		for _, entry in ipairs(items) do
+			local slot = itemsTab.slots[entry.slot]
+			local item = itemsTab.items[slot.selItemId]
+			assert.are.equal(item.base.id, entry.baseId)
+			assert.is_truthy(data.itemBases[entry.baseId])
+			assert.are.equal(item.quality, entry.quality)
+			assert.are.equal(item.corrupted and true or false, entry.corrupted)
+			assert.are.equal(item.itemSocketCount, entry.sockets)
+			assert.are.equal(item.itemSocketCount, #entry.runes)
+			for index, rune in ipairs(entry.runes) do
+				local name = item.runes[index]
+				assert.are.equal(name ~= nil and name ~= "None" and name or false, rune)
+				runes = runes + (rune and 1 or 0)
+			end
+			assert.are.equal(slot.weaponSet, entry.weaponSet)
+			assert.are.equal(slot.parentSlot and slot.parentSlot.slotName, entry.parent)
+			if entry.slot:match("^Flask") or entry.slot:match("^Charm") then
+				flasks = flasks + 1
+				assert.are.equal(slot.active and true or false, entry.on)
+				-- A flask that isn't switched on does nothing
+				assert.are.equal(entry.on, entry.active)
+			else
+				assert.is_nil(entry.on)
+				-- PoB's calculation uses every piece of the fixture's equipment
+				assert.is_true(entry.active, entry.slot.." isn't in use")
+				assert.is_truthy(build.calcsTab.mainEnv.player.itemList[entry.slot])
+			end
+		end
+		assert.is_true(runes > 0, "the fixture has no rune in a socket")
+		assert.is_true(flasks > 0, "the fixture has no flask")
+
+		local inventory = ok({ cmd = "sheet" }).sheet.inventory
+		assert.are.equal(1, inventory.weaponSet)
+		assert.are.equal(build.calcsTab.mainEnv.weaponSet, inventory.weaponSet)
+		assert.is_false(inventory.ring3)
+		assert.are.equal(build.calcsTab.mainEnv.modDB:Flag(nil, "AdditionalRingSlot") and true or false, inventory.ring3)
+
+		-- The Activate box of a flask, as PoB's checkbox sets it
+		local flask
+		for _, entry in ipairs(items) do
+			if entry.slot:match("^Flask") then
+				flask = entry.slot
+			end
+		end
+		activate(flask, true)
+		assert.is_true(itemsBySlot()[flask].on)
+		assert.is_true(itemsBySlot()[flask].active)
+		assert.is_true(build.calcsTab.mainEnv.flasks[itemsTab.items[itemsTab.slots[flask].selItemId]])
+		activate(flask, false)
+		assert.is_false(itemsBySlot()[flask].on)
+		assert.is_false(itemsBySlot()[flask].active)
+	end)
+
+	it("says which weapon set PoB uses, and that the other one isn't in use", function()
+		local itemsTab = build.itemsTab
+		local swap = equip("Weapon 1 Swap", [[
+Rarity: UNIQUE
+Sanguine Diviner
+Bone Wand
+Item Level: 60
+LevelReq: 40
+Implicits: 1
+Grants Skill: Level 15 Bone Blast
+90% increased Spell Damage
+Gain 12 Life per enemy killed
+]])
+		local main = itemsTab.items[itemsTab.slots["Weapon 1"].selItemId]
+		local items = itemsBySlot()
+		assert.are.equal(1, ok({ cmd = "sheet" }).sheet.inventory.weaponSet)
+		assert.are.equal(2, items["Weapon 1 Swap"].weaponSet)
+		assert.are.equal(1, items["Weapon 1"].weaponSet)
+		assert.is_false(items["Weapon 1 Swap"].active)
+		assert.is_true(items["Weapon 1"].active)
+		assert.are.equal(main, build.calcsTab.mainEnv.player.itemList["Weapon 1"])
+
+		-- PoB's "II" button: the main skill works in both sets, so the second one is used now
+		itemsTab.activeItemSet.useSecondWeaponSet = true
+		build.buildFlag = true
+		runCallback("OnFrame")
+		items = itemsBySlot()
+		assert.are.equal(2, ok({ cmd = "sheet" }).sheet.inventory.weaponSet)
+		assert.is_true(items["Weapon 1 Swap"].active)
+		assert.is_false(items["Weapon 1"].active)
+		assert.is_false(items["Weapon 2"].active)
+		-- The calculation has the swap wand where the first set's wand was
+		assert.are.equal(swap, build.calcsTab.mainEnv.player.itemList["Weapon 1"])
+
+		-- Back to "I", with the skill the swap wand grants as the main skill: that skill only works in the second
+		-- set, so PoB uses the second set whatever the Items tab shows
+		itemsTab.activeItemSet.useSecondWeaponSet = false
+		build.buildFlag = true
+		runCallback("OnFrame")
+		local granted
+		for _, group in ipairs(ok({ cmd = "sheet" }).sheet.skills) do
+			if group.slot == "Weapon 1 Swap" then
+				granted = group
+			end
+		end
+		assert.is_truthy(granted, "the swap wand's skill has no group")
+		assert.matches("^Item:"..swap.id..":", granted.source)
+		assert.are.same({ 2 }, granted.weaponSets)
+		ok({ cmd = "skills.main", index = granted.index })
+		assert.are.equal(2, build.calcsTab.mainEnv.weaponSet)
+		assert.are.equal(2, ok({ cmd = "sheet" }).sheet.inventory.weaponSet)
+		assert.is_true(itemsBySlot()["Weapon 1 Swap"].active)
+		assert.is_false(itemsBySlot()["Weapon 1"].active)
+	end)
+
+	it("says which charms PoB applies: ticked ones, as many as the belt has slots for", function()
+		local itemsTab = build.itemsTab
+		local env = function()
+			return build.calcsTab.mainEnv
+		end
+		local thawing = equip("Charm 1", "Rarity: MAGIC\nThawing Charm\nThawing Charm\nItem Level: 60\nImplicits: 0\n")
+		activate("Charm 1", true)
+		-- The fixture's belt has no charm slot: PoB applies no charm, ticked or not
+		local inventory = ok({ cmd = "sheet" }).sheet.inventory
+		assert.are.equal(0, inventory.charmSlots)
+		local items = itemsBySlot()
+		assert.is_true(items["Charm 1"].on)
+		assert.is_false(items["Charm 1"].active)
+		assert.is_true(env().charms[thawing])
+		assert.is_nil(env().modDB.conditions.UsingCharm)
+
+		-- A belt with two charm slots, and three ticked charms: the first two in slot order are applied
+		equip("Belt", "Rarity: MAGIC\nRawhide Belt\nRawhide Belt\nItem Level: 60\nImplicits: 1\nHas 2 Charm Slots\n")
+		equip("Charm 2", "Rarity: MAGIC\nStaunching Charm\nStaunching Charm\nItem Level: 60\nImplicits: 0\n")
+		equip("Charm 3", "Rarity: MAGIC\nAntidote Charm\nAntidote Charm\nItem Level: 60\nImplicits: 0\n")
+		activate("Charm 2", true)
+		activate("Charm 3", true)
+		assert.are.equal(2, ok({ cmd = "sheet" }).sheet.inventory.charmSlots)
+		items = itemsBySlot()
+		assert.is_true(items["Charm 1"].active)
+		assert.is_true(items["Charm 2"].active)
+		assert.is_true(items["Charm 3"].on)
+		assert.is_false(items["Charm 3"].active)
+		-- PoB's calculation agrees
+		local conditions = env().modDB.conditions
+		assert.is_true(conditions.UsingThawingCharm)
+		assert.is_true(conditions.UsingStaunchingCharm)
+		assert.is_nil(conditions.UsingAntidoteCharm)
+		assert.are.equal(0, env().player.output.EmptyCharms)
+
+		-- Unticking the first lets the third in
+		activate("Charm 1", false)
+		items = itemsBySlot()
+		assert.is_false(items["Charm 1"].on)
+		assert.is_false(items["Charm 1"].active)
+		assert.is_true(items["Charm 2"].active)
+		assert.is_true(items["Charm 3"].active)
+		assert.is_true(env().modDB.conditions.UsingAntidoteCharm)
+		assert.is_nil(env().modDB.conditions.UsingThawingCharm)
+	end)
+
+	it("says an item PoB's calculation leaves out isn't in use: a jewel in a socket left out, a ring without the slot", function()
+		local itemsTab = build.itemsTab
+		local env = function()
+			return build.calcsTab.mainEnv
+		end
+
+		-- The fixture's jewel in the tree: in use while its socket is allocated, still listed but not in use without it
+		local socket
+		for _, slot in pairs(itemsTab.sockets) do
+			if itemsTab.items[slot.selItemId] then
+				socket = slot
+			end
+		end
+		assert.is_truthy(socket, "the fixture has no jewel in the tree")
+		assert.is_true(itemsBySlot()[socket.slotName].active)
+		ok({ cmd = "tree.dealloc", id = socket.nodeId })
+		local entry = itemsBySlot()[socket.slotName]
+		assert.is_truthy(entry, "the jewel of a socket that isn't allocated isn't listed")
+		assert.is_false(entry.active)
+		assert.is_nil(env().player.itemList[socket.slotName])
+		ok({ cmd = "tree.undo" })
+		assert.is_true(itemsBySlot()[socket.slotName].active)
+		assert.is_truthy(env().player.itemList[socket.slotName])
+
+		-- The node that gives a third ring slot, and the ascendancy and class it belongs to
+		local finger
+		for _, node in pairs(build.spec.nodes) do
+			if node.ascendancyName and node.modList and node.modList:Flag(nil, "AdditionalRingSlot") then
+				finger = node
+			end
+		end
+		assert.is_truthy(finger, "no ascendancy node gives a third ring slot")
+		local classId, ascendClassId
+		for id, class in pairs(build.spec.tree.classes) do
+			for ascendId, ascendClass in pairs(class.classes) do
+				if ascendId ~= 0 and ascendClass.id == finger.ascendancyName then
+					classId, ascendClassId = id, ascendId
+				end
+			end
+		end
+		-- That ascendancy, as PoB's class and ascendancy drop-downs pick it
+		build.spec:SelectClass(classId)
+		build.spec:SelectAscendClass(ascendClassId)
+		build.spec:AddUndoState()
+		build.buildFlag = true
+		runCallback("OnFrame")
+
+		-- A ring in the third ring slot of a build without one: listed, not in use
+		local ring = equip("Ring 3", "Rarity: MAGIC\nIron Ring\nIron Ring\nItem Level: 60\nImplicits: 0\n")
+		assert.is_false(ok({ cmd = "sheet" }).sheet.inventory.ring3)
+		assert.is_truthy(itemsBySlot()["Ring 3"], "a ring in the third slot isn't listed")
+		assert.is_false(itemsBySlot()["Ring 3"].active)
+		assert.is_nil(env().player.itemList["Ring 3"])
+
+		-- With the node the slot shows and PoB uses the ring
+		ok({ cmd = "tree.alloc", id = finger.id })
+		assert.is_true(ok({ cmd = "sheet" }).sheet.inventory.ring3)
+		assert.is_true(itemsTab.slots["Ring 3"]:IsShown())
+		assert.is_true(itemsBySlot()["Ring 3"].active)
+		assert.are.equal(ring, env().player.itemList["Ring 3"])
+
+		ok({ cmd = "tree.dealloc", id = finger.id })
+		assert.is_false(ok({ cmd = "sheet" }).sheet.inventory.ring3)
+		assert.is_false(itemsBySlot()["Ring 3"].active)
+	end)
+
+	it("describes every gem and group the way PoB's own objects do", function()
+		local skills = ok({ cmd = "sheet" }).sheet.skills
+		local attributes = { [colorCodes.STRENGTH] = "Str", [colorCodes.DEXTERITY] = "Dex", [colorCodes.INTELLIGENCE] = "Int" }
+		local fromItem, supports, icons = 0, 0, 0
+		for _, group in ipairs(skills) do
+			local real = build.skillsTab.socketGroupList[group.index]
+			assert.are.equal(real.source, group.source)
+			assert.are.equal(real.includeInFullDPS and real.enabled and true or false, group.fullDPS)
+			-- The sets PoB's own label names
+			local label = build.skillsTab:GetSocketGroupWeaponSetLabel(real)
+			assert.are.same(({ Both = { 1, 2 }, ["Set 1"] = { 1 }, ["Set 2"] = { 2 } })[label], group.weaponSets)
+			if real.source then
+				fromItem = fromItem + 1
+			end
+			for index, gem in ipairs(group.gems) do
+				local realGem = real.gemList[index]
+				local gemData = realGem.gemData
+				local effect = realGem.grantedEffect or gemData and gemData.grantedEffect
+				assert.are.equal(index, gem.slot)
+				assert.are.equal(realGem.gemId, gem.id)
+				if gem.id then
+					assert.are.equal(gemData, data.gems[gem.id])
+				end
+				assert.are.equal(gemData and gemData.gameId, gem.gameId)
+				assert.are.equal(effect.id, gem.skillId)
+				assert.are.equal(effect, data.skills[gem.skillId])
+				assert.are.equal(effect.icon, gem.icon)
+				assert.are.equal(attributes[realGem.color], gem.attr)
+				assert.are.equal(gemData and gemData.Tier, gem.tier)
+				assert.are.equal(gemData and gemData.naturalMaxLevel, gem.maxLevel)
+				assert.are.equal(realGem.count or 1, gem.count)
+				assert.are.equal(realGem.corrupted, gem.corrupted)
+				if gem.support then
+					supports = supports + 1
+					assert.is_nil(gem.icon)
+				elseif gem.icon then
+					icons = icons + 1
+				end
+				-- PoB's own tooltip for the gem, line by line
+				local tooltip = new("Tooltip"):Tooltip()
+				LoadModule("Classes/GemTooltip").AddGemTooltip(tooltip, build, realGem, { includeBuildPlannerNote = true })
+				local expected = { }
+				for _, line in ipairs(tooltip.lines) do
+					if line.text then
+						table.insert(expected, tostring(line.text))
+					end
+				end
+				local got = { }
+				for _, line in ipairs(gem.lines) do
+					if line then
+						table.insert(got, line[1])
+					end
+				end
+				assert.is_true(#got > 5)
+				assert.are.same(expected, got)
+			end
+		end
+		assert.is_true(fromItem > 0, "the fixture has no skill an item grants")
+		assert.is_true(supports > 0 and icons > 0)
 	end)
 
 	it("gives the Calcs tab as PoB shows it", function()

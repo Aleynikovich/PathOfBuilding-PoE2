@@ -8,12 +8,33 @@
 -- Nothing is worded or formatted here. The sidebar lines are the ones PoB's own sidebar shows, and the item text is
 -- what PoB's own tooltip says, both with PoB's colour codes ("^7", "^xRRGGBB") left in for the interface to colour.
 --
+local m_min = math.min
 local t_insert = table.insert
+local t_sort = table.sort
+
+local gemTooltip = LoadModule("Classes/GemTooltip")
 
 local Sheet = { }
 
 local function jsonArray(list)
 	return setmetatable(list, { __jsontype = "array" })
+end
+
+-- What a tooltip says: { text, size } per line, false for a separator. Nil when PoB fails to write it.
+local function tooltipLines(write)
+	local lines = { }
+	local ok = pcall(function()
+		local tooltip = new("Tooltip"):Tooltip()
+		write(tooltip)
+		for _, line in ipairs(tooltip.lines) do
+			if line.text then
+				t_insert(lines, jsonArray({ tostring(line.text), line.size or 16 }))
+			elseif lines[#lines] then
+				t_insert(lines, false)
+			end
+		end
+	end)
+	return ok and #lines > 0 and jsonArray(lines) or nil
 end
 
 -- PoB's sidebar, top to bottom: { label, value } for a line (the value is "" on a heading or note), false for a gap.
@@ -40,14 +61,62 @@ function Sheet.Warnings(build)
 	return jsonArray(lines)
 end
 
+-- The attribute a gem belongs to. PoB keeps it as grantedEffect.color, which its export script
+-- (Export/Scripts/skills.lua) takes from the game's SkillGems table: 1 when half or more of what the gem asks of
+-- attributes is Strength (a red gem), else 3 when it is Intelligence (blue), else 2 when it is Dexterity (green),
+-- 4 when none of them is (white).
+local GEM_ATTRIBUTES = { "Str", "Dex", "Int" }
+
+-- PoB's tooltip for a gem, as its Skills tab shows it when the pointer is on the gem
+function Sheet.GemTooltip(build, gem)
+	if gem and gem.gemData then
+		return tooltipLines(function(tooltip)
+			gemTooltip.AddGemTooltip(tooltip, build, gem, { includeBuildPlannerNote = true })
+		end)
+	end
+end
+
+-- The weapon sets a group's skills can be used in: { 1, 2 }, { 1 } or { 2 }. PoB keeps it as set1 and set2, where
+-- only false rules a set out and both false means both (SkillsTab:ProcessSocketGroup, GetSocketGroupWeaponSet).
+local function weaponSets(group)
+	local sets = { }
+	if group.set1 ~= false then
+		t_insert(sets, 1)
+	end
+	if group.set2 ~= false then
+		t_insert(sets, 2)
+	end
+	return jsonArray(#sets > 0 and sets or { 1, 2 })
+end
+
 -- Skill groups in PoB's order. `main` marks the group the sidebar's numbers are for.
+--   group: index, label, slot?, enabled, main, gems,
+--          source?     PoB's group.source, what grants the skill: "Item:<item id>:<item name>", "Tree:<node id>",
+--                      "Default Attack" (a weapon's own attack), "Explode" or "Thorns"; absent for gems the build put in
+--          weaponSets  see weaponSets() above
+--          fullDPS     the group counts towards Full DPS: ticked, and enabled
+--   gem:   name, level?, quality?, enabled, color?, support,
+--          slot        where the gem is in its group, counted from 1
+--          id?         PoB's key in data.gems; absent for a skill an item or the tree grants
+--          gameId?     the gem's BaseItemTypes id, which its art is found by
+--          skillId?    the id of the skill it grants (data.skills)
+--          icon?       the skill's icon in the game files; supports have none
+--          attr?       "Str", "Dex" or "Int" (GEM_ATTRIBUTES); absent for a gem of none of them
+--          tier?, maxLevel?   the gem's tier and the highest level it reaches without corruption
+--          count       how many of it PoB counts (minions, totems...)
+--          corrupted?  whether the gem is corrupted, when PoB has it
+--          lines?      PoB's tooltip for the gem, as for items; absent when PoB has no gem data for it
 function Sheet.Skills(build)
 	local groups = { }
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
 		local gems = { }
-		for _, gem in ipairs(group.gemList or { }) do
+		for slot, gem in ipairs(group.gemList or { }) do
 			local data = gem.gemData
 			local effect = gem.grantedEffect or data and data.grantedEffect
+			local corrupted
+			if type(gem.corrupted) == "boolean" then
+				corrupted = gem.corrupted
+			end
 			t_insert(gems, {
 				name = gem.nameSpec ~= nil and gem.nameSpec ~= "" and gem.nameSpec or data and data.name or effect and effect.name or "?",
 				level = gem.level,
@@ -55,6 +124,17 @@ function Sheet.Skills(build)
 				enabled = gem.enabled and true or false,
 				color = type(gem.color) == "string" and gem.color or nil,
 				support = effect and effect.support and true or false,
+				slot = slot,
+				id = gem.gemId,
+				gameId = data and data.gameId,
+				skillId = effect and effect.id,
+				icon = effect and effect.icon,
+				attr = effect and GEM_ATTRIBUTES[effect.color],
+				tier = data and data.Tier,
+				maxLevel = data and data.naturalMaxLevel,
+				count = gem.count or 1,
+				corrupted = corrupted,
+				lines = Sheet.GemTooltip(build, gem),
 			})
 		end
 		t_insert(groups, {
@@ -63,6 +143,9 @@ function Sheet.Skills(build)
 			slot = group.slot,
 			enabled = group.enabled and true or false,
 			main = index == build.mainSocketGroup,
+			source = group.source,
+			weaponSets = weaponSets(group),
+			fullDPS = group.includeInFullDPS and group.enabled and true or false,
 			gems = jsonArray(gems),
 		})
 	end
@@ -71,19 +154,10 @@ end
 
 -- What PoB's tooltip for an item says: { text, size } per line, false for a separator
 local function itemTooltip(itemsTab, item, slot)
-	local lines = { }
-	local ok = pcall(function()
-		local tooltip = new("Tooltip"):Tooltip()
+	local lines = tooltipLines(function(tooltip)
 		itemsTab:AddItemTooltip(tooltip, item, slot)
-		for _, line in ipairs(tooltip.lines) do
-			if line.text then
-				t_insert(lines, jsonArray({ tostring(line.text), line.size or 16 }))
-			elseif lines[#lines] then
-				t_insert(lines, false)
-			end
-		end
 	end)
-	if not ok or #lines == 0 then
+	if not lines then
 		-- The item as its raw text, which is always there
 		lines = { }
 		for line in tostring(item.raw or item.name or ""):gmatch("[^\r\n]+") do
@@ -93,28 +167,124 @@ local function itemTooltip(itemsTab, item, slot)
 	return jsonArray(lines)
 end
 
+-- How many charms PoB applies, and which: the ticked ones in slot order, up to the limit the belt (and anything
+-- else) gives, at most 3. The same rule as mergeCharms in CalcPerform, on the charms its calculation collected.
+-- A charm beyond the limit is not applied, even when ticked.
+local function charmsInUse(env)
+	local modDB = env and env.modDB
+	if not modDB then
+		return 0, { }
+	end
+	local limit = m_min(modDB:Override(nil, "CharmLimit") or modDB:Sum("BASE", nil, "CharmLimit"), 3)
+	local slotIndex = env.itemSlotIndex or { }
+	local ordered = { }
+	for item in pairs(env.charms or { }) do
+		t_insert(ordered, item)
+	end
+	t_sort(ordered, function(a, b)
+		local posA, posB = slotIndex[a] or 0, slotIndex[b] or 0
+		if posA ~= posB then
+			return posA < posB
+		end
+		return (a.id or 0) < (b.id or 0)
+	end)
+	local applied = { }
+	for index = 1, m_min(limit, #ordered) do
+		applied[ordered[index]] = true
+	end
+	return limit, applied
+end
+
+-- The weapon set PoB's calculation uses: the main skill's, or the Items tab's I/II when the skill works in both
+local function weaponSetInUse(build)
+	local env = build.calcsTab.mainEnv
+	return env and env.weaponSet or (build.itemsTab.activeItemSet.useSecondWeaponSet and 2 or 1)
+end
+
+-- Whether PoB's calculation uses the item in this slot now, as CalcSetup decides: only the weapon set in use, only
+-- jewel sockets that are allocated or on an item that has them, Ring 3 only with the slot, nothing another item
+-- disables; a flask or charm only when ticked, and a charm only within the limit (charmsInUse).
+local function inUse(env, slot, item, charmsApplied)
+	if not env or not env.player then
+		return not slot.inactive
+	end
+	if slot.weaponSet and slot.weaponSet ~= env.weaponSet then
+		return false
+	end
+	if item.type == "Flask" then
+		return slot.active and env.flasks[item] and true or false
+	elseif item.type == "Charm" then
+		return slot.active and charmsApplied[item] and (env.itemSlotIndex or { })[item] == slot.slotNum and true or false
+	end
+	-- The calculation files the second weapon set under the first set's slot names
+	local name = slot.weaponSet == 2 and slot.slotName:gsub(" Swap", "") or slot.slotName
+	return env.player.itemList[name] ~= nil
+end
+
 -- Every slot that holds an item, in PoB's order: equipment, flasks and charms, then the jewels in the tree.
+--   slot, label, socket? (the passive node of a jewel socket in the tree), name, title?, base?, type?, rarity?, lines
+--   active      PoB's calculation uses the item now (inUse)
+--   on?         a flask's or charm's "Activate" box; absent for other slots
+--   weaponSet?  1 or 2 for the weapon slots, their swap slots and the jewel sockets of both
+--   parent?     for a jewel socket on an item: the item's slot
+--   baseId?     the item base's id in the game's BaseItemTypes table, which its art and size are found by
+--   quality?, corrupted
+--   sockets     how many rune sockets the item has
+--   runes       what is in them, in socket order: a rune's (or soul core's) name, or false for an empty socket
 function Sheet.Items(build)
 	local itemsTab = build.itemsTab
+	local env = build.calcsTab.mainEnv
+	local _, charmsApplied = charmsInUse(env)
 	local slots = { }
 	for _, slot in ipairs(itemsTab.orderedSlots) do
 		local item = itemsTab.items[slot.selItemId]
 		if item then
+			local runes = { }
+			for index = 1, item.itemSocketCount or 0 do
+				local rune = item.runes and item.runes[index]
+				runes[index] = rune ~= nil and rune ~= "None" and rune or false
+			end
+			local on
+			if slot.controls and slot.controls.activate then
+				on = slot.active and true or false
+			end
 			t_insert(slots, {
 				slot = slot.slotName,
 				label = slot.label or slot.slotName,
 				socket = slot.nodeId,
-				active = not slot.inactive,
+				active = inUse(env, slot, item, charmsApplied),
+				on = on,
+				weaponSet = slot.weaponSet,
+				parent = slot.parentSlot and slot.parentSlot.slotName,
 				name = item.name,
 				title = item.title,
 				base = item.baseName,
+				baseId = item.base and item.base.id,
 				type = item.type,
 				rarity = item.rarity,
+				quality = item.quality,
+				corrupted = item.corrupted and true or false,
+				sockets = item.itemSocketCount or 0,
+				runes = jsonArray(runes),
 				lines = itemTooltip(itemsTab, item, slot),
 			})
 		end
 	end
 	return jsonArray(slots)
+end
+
+-- What the inventory looks like for this build:
+--   weaponSet   1 or 2: the weapon set PoB's calculation uses (weaponSetInUse)
+--   charmSlots  how many charms PoB applies, 0 to 3 (charmsInUse)
+--   ring3       whether PoB shows the third ring slot (something grants it)
+function Sheet.Inventory(build)
+	local env = build.calcsTab.mainEnv
+	local charmSlots = charmsInUse(env)
+	return {
+		weaponSet = weaponSetInUse(build),
+		charmSlots = charmSlots,
+		ring3 = env and env.modDB and env.modDB:Flag(nil, "AdditionalRingSlot") and true or false,
+	}
 end
 
 -- How an option of the Configuration tab is edited: ticked, typed as a number, or picked from a list.
@@ -212,6 +382,7 @@ function Sheet.SetConfig(build, var, value)
 		error("there is no configuration option "..tostring(var), 0)
 	end
 	local input = tab.configSets[tab.activeConfigSetId].input
+	local before = input[var]
 	if kind == "check" then
 		if type(value) ~= "boolean" then
 			error(var.." is ticked or not: its value must be true or false", 0)
@@ -233,6 +404,10 @@ function Sheet.SetConfig(build, var, value)
 			error(var.." has no choice number "..tostring(value), 0)
 		end
 		input[var] = choice.val
+	end
+	-- As the option's own control does, but only when it changed: a step that changes nothing can't be undone
+	if input[var] ~= before then
+		tab:AddUndoState()
 	end
 	tab:UpdateControls()
 	tab:BuildModList()
@@ -297,7 +472,7 @@ function Sheet.Calcs(build)
 end
 
 function Sheet.Export(build)
-	return { skills = Sheet.Skills(build), items = Sheet.Items(build), config = Sheet.Config(build), calcs = Sheet.Calcs(build) }
+	return { skills = Sheet.Skills(build), items = Sheet.Items(build), inventory = Sheet.Inventory(build), config = Sheet.Config(build), calcs = Sheet.Calcs(build) }
 end
 
 -- Makes a skill group the one the sidebar and node power are worked out for.
@@ -306,7 +481,11 @@ function Sheet.SetMainSkill(build, index)
 	if not index or not build.skillsTab.socketGroupList[index] then
 		error("there is no skill group "..tostring(index), 0)
 	end
-	build.mainSocketGroup = index
+	-- Right-clicking a group in PoB's list adds an undo state to the Skills tab
+	if build.mainSocketGroup ~= index then
+		build.mainSocketGroup = index
+		build.skillsTab:AddUndoState()
+	end
 	build.modFlag = true
 	build.buildFlag = true
 	runCallback("OnFrame")

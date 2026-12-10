@@ -14,7 +14,7 @@
 --   power.run  { ids, stat?, maxDepth?, cluster? } -> { nodes, powerMax, cluster? }
 --   power.stats                             -> { stats = { { stat, label }, ... } }   what power.run can rank by
 --   tree                                    -> { version, nodes, links, art, classStart, state }   see Ext/Engine/Tree.lua
---   sheet                                   -> { sheet = { skills, items, config, calcs } }   see Ext/Engine/Sheet.lua
+--   sheet                                   -> { sheet = { skills, items, inventory, config, calcs } }   see Ext/Engine/Sheet.lua
 --   skills.main  { index }                  -> { summary, state }                             the group the numbers are for
 --   config.set   { var, value? }            -> { summary, state }   one option of the Configuration tab
 --   sheet.state                             -> { summary, state, sheet }
@@ -22,9 +22,26 @@
 --   tree.alloc   { id, attribute? }         -> { summary, state }   allocate a node and the path to it
 --   tree.dealloc { id }                     -> { summary, state }   deallocate a node and what hangs off it
 --   tree.undo, tree.redo                    -> { summary, state }
+--   undo, redo                              -> { summary, state }   one step back or forward through the edits to
+--                                                              the tree, the skills and the configuration (Ext/Engine/
+--                                                              Journal.lua); tree.undo and tree.redo are the same
+--   gems.catalog                            -> { gems, stats, stat }   every gem PoB knows; see Ext/Engine/Gems.lua
+--   gems.candidates { group, slot, kind?, stat?, level?, measure? }
+--                                           -> { kind, group, slot, current?, stat, measure, base, ids, canSupport }
+--                                                              the gems a picker offers for one socket, to rank
+--   gems.run   { group, slot, kind, ids, stat?, level?, measure? }
+--                                           -> { base, stat, measure, rows = { { id, value?, usable, reason? } } }
+--                                                              the build's number with each gem in that socket
+--   gems.tooltip { gemId, level? }          -> { lines }       PoB's tooltip for a gem that isn't in a socket, as
+--                                                              its gem list shows it; changes nothing
+--   skills.setGem    { group | "new", slot, gemId, level? } -> { summary, state }   put a gem in a socket
+--   skills.gem       { group, slot, level?, quality?, enabled? } -> { summary, state }
+--   skills.removeGem { group, slot }                       -> { summary, state }
 --   tree.preview { id }                     -> { preview }     what allocating (or deallocating) a node would
 --                                                              change, as PoB's tooltip says; changes nothing
 --   gc                                      -> { heapMB }      full garbage collection; send it while idle
+--   gameart.tables                          -> { tables }      the game's data tables gameart.map reads, as <name>.datc64
+--   gameart.map  { dir }                    -> { map = { bases, uniques, runes, icons, tabs, gemTabs, supports, counts, problems } }   art and size of items, the Gemcutting window's tabs and the support icons, from those tables in dir; see Ext/Engine/GameArt.lua
 -- Every answer has ok = true, or ok = false and error = "...".
 -- JSON has no NaN or infinity: such numbers are left out of the answer.
 --
@@ -32,11 +49,18 @@ local dkjson = require("dkjson")
 local NodePower = LoadModule("Ext/Engine/NodePower")
 local Tree = LoadModule("Ext/Engine/Tree")
 local Sheet = LoadModule("Ext/Engine/Sheet")
+local GameArt = LoadModule("Ext/Engine/GameArt")
+local Gems = LoadModule("Ext/Engine/Gems")
+local Journal = LoadModule("Ext/Engine/Journal")
 
 local Engine = { NodePower = NodePower, Tree = Tree }
 
+-- Every engine takes the tree's nodes in the same order, so that they all take the same of two equally short paths
+-- (Ext/Engine/Tree)
+Tree.LoadTreesSteadily(main, build)
+
 local SUMMARY_STATS = {
-	"Life", "Mana", "EnergyShield", "Spirit", "Armour", "Evasion", "TotalEHP",
+	"Life", "Mana", "EnergyShield", "Spirit", "SpiritUnreserved", "Armour", "Evasion", "TotalEHP",
 	"CombinedDPS", "FullDPS", "TotalDPS", "Str", "Dex", "Int",
 }
 
@@ -64,6 +88,13 @@ local function requireBuild()
 	end
 end
 
+-- The gem counts PoB's warnings come from (GlobalGemAssignments), counted from the build as it is. A ranking counts
+-- them when it shows a group (SkillsTab:UpdateGemSlots); counted after every load and edit, they are the same on an
+-- engine that ran one and on one that didn't.
+local function countGems()
+	build.skillsTab:UpdateGlobalGemCountAssignments()
+end
+
 function Engine.Summary()
 	requireBuild()
 	local output = build.calcsTab.mainOutput
@@ -71,6 +102,8 @@ function Engine.Summary()
 	for _, stat in ipairs(SUMMARY_STATS) do
 		stats[stat] = output[stat]
 	end
+	-- A minion skill's damage is its minion's: the player's own CombinedDPS is 0 for it
+	stats.MinionCombinedDPS = output.Minion and output.Minion.CombinedDPS
 	local allocated = 0
 	for _ in pairs(build.spec.allocNodes) do
 		allocated = allocated + 1
@@ -115,6 +148,8 @@ handlers["load"] = function(request)
 		launch.promptMsg = nil
 		error("PoB couldn't load the build: "..tostring(message), 0)
 	end
+	Journal.Reset(build)
+	countGems()
 	return { summary = Engine.Summary() }
 end
 
@@ -174,19 +209,30 @@ handlers["power.stats"] = function()
 	return { stats = jsonArray(stats) }
 end
 
+-- Whether undo and redo can go anywhere is the journal's answer (Ext/Engine/Journal), not the passive tree's
+local function withHistory(state)
+	state.canUndo = Journal.CanUndo(build)
+	state.canRedo = Journal.CanRedo(build)
+	return state
+end
+
 handlers["tree"] = function()
 	requireBuild()
-	return Tree.Export(build)
+	local answer = Tree.Export(build)
+	withHistory(answer.state)
+	return answer
 end
 
 handlers["tree.state"] = function()
 	requireBuild()
-	return { state = Tree.State(build) }
+	return { state = withHistory(Tree.State(build)) }
 end
 
--- An edit answers with what the build is now
+-- An edit answers with what the build is now, and goes into the journal if it changed anything
 local function edited()
-	return { summary = Engine.Summary(), state = Tree.State(build) }
+	Journal.Note(build)
+	countGems()
+	return { summary = Engine.Summary(), state = withHistory(Tree.State(build)) }
 end
 
 handlers["tree.alloc"] = function(request)
@@ -209,13 +255,13 @@ end
 
 handlers["tree.undo"] = function()
 	requireBuild()
-	Tree.Undo(build)
+	Journal.Undo(build)
 	return edited()
 end
 
 handlers["tree.redo"] = function()
 	requireBuild()
-	Tree.Redo(build)
+	Journal.Redo(build)
 	return edited()
 end
 
@@ -237,6 +283,53 @@ handlers["config.set"] = function(request)
 	return edited()
 end
 
+handlers["undo"] = handlers["tree.undo"]
+handlers["redo"] = handlers["tree.redo"]
+
+handlers["gems.catalog"] = function()
+	requireBuild()
+	return Gems.Catalog(build)
+end
+
+handlers["gems.candidates"] = function(request)
+	requireBuild()
+	return Gems.Candidates(build, request)
+end
+
+-- Not an edit: the build stays as it is
+handlers["gems.run"] = function(request)
+	requireBuild()
+	return Gems.Run(build, request)
+end
+
+-- Not an edit either. Without the gem list's "Selecting this gem will give you": a ranking has those numbers
+handlers["gems.tooltip"] = function(request)
+	requireBuild()
+	local lines = Sheet.GemTooltip(build, Gems.Instance(build, request.gemId, request.level))
+	if not lines then
+		error("PoB has no tooltip for the gem "..tostring(request.gemId), 0)
+	end
+	return { lines = lines }
+end
+
+handlers["skills.setGem"] = function(request)
+	requireBuild()
+	Gems.SetGem(build, request.group, request.slot, request.gemId, request.level)
+	return edited()
+end
+
+handlers["skills.gem"] = function(request)
+	requireBuild()
+	Gems.Edit(build, request.group, request.slot, { level = request.level, quality = request.quality, enabled = request.enabled })
+	return edited()
+end
+
+handlers["skills.removeGem"] = function(request)
+	requireBuild()
+	Gems.Remove(build, request.group, request.slot)
+	return edited()
+end
+
 handlers["sheet.state"] = function()
 	requireBuild()
 	local answer = edited()
@@ -250,6 +343,19 @@ handlers["gc"] = function()
 	collectgarbage("collect")
 	collectgarbage("collect")
 	return { heapMB = collectgarbage("count") / 1024 }
+end
+
+-- The game's art for items and gems. Needs no build: it is read from the game's tables, which the host extracts.
+handlers["gameart.tables"] = function()
+	local tables = { }
+	for index, name in ipairs(GameArt.TABLES) do
+		tables[index] = name
+	end
+	return { tables = jsonArray(tables) }
+end
+
+handlers["gameart.map"] = function(request)
+	return { map = GameArt.Map(request.dir) }
 end
 
 -- Takes one JSON request, returns one JSON answer (a single line). Never raises.
