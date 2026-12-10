@@ -558,7 +558,7 @@ export function App() {
       )}
       {/* Not while another build loads: a pop-out's Skills pane still shows the old one */}
       {picker && build && summary && sheet && !loading && (
-        <GemPicker key={picker.id} socket={picker.socket} win={picker.win} skills={sheet.skills} summary={summary} busy={changing} startingEngines={status.growing} revision={revision} buildKey={build.key} onChange={change} onClose={closePicker} />
+        <GemPicker key={picker.id} socket={picker.socket} win={picker.win} skills={sheet.skills} summary={summary} busy={changing} revision={revision} buildKey={build.key} onChange={change} onClose={closePicker} />
       )}
       {notice && (
         <div className="notice" role="alert">
