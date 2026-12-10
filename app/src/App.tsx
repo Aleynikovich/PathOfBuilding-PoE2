@@ -18,10 +18,10 @@ import { START_CHOICES, type HeldItem, type StashChoices } from "./panels/stash/
 import { TopBar } from "./panels/TopBar";
 import { Legend, NodeTooltip, TreeToolbar } from "./panels/TreeOverlays";
 import { PANES, type PaneId } from "./panels/layout";
-import { paneView, setPaneView, snapshot as layoutsNow, subscribe as onLayouts } from "./panels/layouts";
+import { paneView, snapshot as layoutsNow, subscribe as onLayouts } from "./panels/layouts";
 import { GearList } from "./panels/lists/GearList";
 import { SkillsList } from "./panels/lists/SkillsList";
-import { Workspace, type MenuItem, type WorkspaceHandle } from "./panels/Workspace";
+import { Workspace, type WorkspaceHandle } from "./panels/Workspace";
 import { buildModel, buildView, pathTo, rank, searchNodes, type TreeModel } from "./tree/model";
 import type { Anchor, Marks } from "./tree/renderer";
 import { TreeCanvas, type TreeCanvasHandle } from "./tree/TreeCanvas";
@@ -332,13 +332,10 @@ export function App() {
     else setNotice(`${node.name} can't be reached from your tree.`);
   }, [model, view, edit]);
 
-  // The Skills and Gear panes show pictures or PoB's lists, as the layout in use keeps it (its tabs and the pane's menu)
+  // The Skills and Gear panes show pictures or PoB's lists, as the look in the top bar says
   useSyncExternalStore(onLayouts, layoutsNow);
   const skillsView = paneView("skills");
   const gearView = paneView("gear");
-  const viewMenu = (pane: PaneId, view: "pictures" | "list"): MenuItem[] => [
-    view === "list" ? { label: "Show with pictures", action: () => setPaneView(pane, "pictures") } : { label: "Show as a list, as in PoB", action: () => setPaneView(pane, "list") },
-  ];
 
   /** Node power shows on the tree and in the list of the best nodes: with both closed, nobody would see it. */
   const powerSeen = openPanes.has("tree") || openPanes.has("power");
@@ -540,7 +537,6 @@ export function App() {
                   ) : (
                     <GearPane items={sheet.items} inventory={sheet.inventory} jewelSockets={jewelSockets} held={held} onPlace={placeInGear} />
                   ),
-                menu: viewMenu("gear", gearView),
               },
               tree: {
                 aside: (
@@ -593,7 +589,6 @@ export function App() {
                   ) : (
                     <SkillsView skills={sheet.skills} summary={summary} busy={changing} onMainSkill={setMainSkill} onPickGem={pickGem} onChange={change} />
                   ),
-                menu: viewMenu("skills", skillsView),
               },
               power: {
                 body: (
