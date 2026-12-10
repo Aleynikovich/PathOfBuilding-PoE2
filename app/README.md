@@ -36,6 +36,19 @@ What it does today:
   or hides each pane, and "Reset layout" goes back to the arrangement for the window's width. Until you
   change the arrangement it follows the window's width; after that it is saved, pop-outs included, and comes
   back when the app starts.
+- **Has layout tabs.** The top bar shows a tab for each layout: a named arrangement of the panes. A click
+  switches the whole window to it, in a moment and without touching the build, node power, undo or the
+  engines: only where the panes are changes. A layout keeps its own panes, box sizes, tabs, floating boxes
+  and pop-out windows. Switching closes the pop-outs of the layout you leave and opens those of the one you
+  enter. Two layouts come with the app. **Workspace** is the arrangement above, chosen by the window's width.
+  **PoB classic** is PoB's own window: Stats is a column on the left, and Tree, Skills, Gear, Calcs and
+  Config share one big box as tabs, in that order, with Best next nodes as a tab after them that starts
+  closed. Only the arrangement copies PoB; the look is still the game's. "+" at the end of the tabs adds a
+  layout copied from the one in use. A tab's menu (right click, or the dots on the tab in use; double click
+  renames) renames, duplicates, resets (back to the arrangement it came with) or deletes it. Deleting one of
+  the two that come with the app asks first, and the last layout can't be deleted. The Layout menu acts on the
+  layout in use. The layouts and the one in use are saved and come back when the app starts. An arrangement
+  saved before there were layouts becomes the Workspace layout.
 - **Shows the game's own pictures.** Item art, skill icons, gem art, the frames of the game's interface and
   its Fontin fonts are read at run time from your own Path of Exile 2 install, on the same PC. None of them is
   in this repository or shipped with the app. It needs the Steam version of the game (the standalone client
@@ -151,8 +164,11 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   the look's stylesheets: shared, gear, skills and picker.
 - The workspace is [dockview](https://dockview.dev) (`dockview-react`, pinned to one exact version), themed
   with our own CSS in `panels/dock.css`. `panels/layout.ts` holds the table of first arrangements by width
-  and the saved arrangement (local storage, `pob.layout.v1`); `panels/Workspace.tsx` hosts the dock, the box
-  headers and the pop-outs. The panes keep running in the main page: a pop-out window is
+  and PoB classic's columns; `panels/layouts.ts` holds the set of layouts, the one in use and what is saved of
+  each (local storage, `pob.layouts.v1`; the older `pob.layout.v1` is read once and becomes the Workspace
+  layout); `panels/LayoutTabs.tsx` is the tabs in the top bar; `panels/Workspace.tsx` hosts the dock, the box
+  headers and the pop-outs, and switches layouts (the dock's `toJSON` saved into the layout left, `fromJSON` of
+  the one entered; the pop-out windows close and open one after the other, as for any change of arrangement). The panes keep running in the main page: a pop-out window is
   `public/popout.html`, an empty page the main page draws into, so the tree keeps its renderer and its
   artwork on the graphics card when it moves to another window.
 - Pop-out windows: Tauri only lets a page open a window when the main window is built in code with a handler
