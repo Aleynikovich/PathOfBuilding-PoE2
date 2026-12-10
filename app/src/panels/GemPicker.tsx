@@ -36,7 +36,7 @@ export interface GemPickerProps {
   summary: Summary;
   /** A change is on its way to the engines. */
   busy: boolean;
-  /** The other engines are starting for the ranking. */
+  /** Some of the other engines are starting: the ranking runs meanwhile, and they join as they come up. */
   startingEngines: boolean;
   /** Counts the changes made to the build since it was opened: a ranking made at another count is out of date. */
   revision: number;
@@ -438,7 +438,7 @@ export function GemPicker({ socket, win, skills, summary, busy, startingEngines,
   const matchedTabs = match ? tabs.filter((each) => (tabCounts.get(each.id)?.shown ?? 0) > 0).length : 0;
   /** The engines refused this socket (a skill an item grants, say): its gems can't be put in either. */
   const refused = !!rankError && !power;
-  const status = busy ? "the build is changing…" : working || (!power && !rankError) ? (startingEngines ? "starting the engines…" : "working out the figures…") : refused ? "no figures" : null;
+  const status = busy ? "the build is changing…" : working || (!power && !rankError) ? (startingEngines ? "working out the figures while the engines start…" : "working out the figures…") : refused ? "no figures" : null;
   const levelChoices = useMemo(() => {
     const top = Math.max(20, typeof level === "number" ? level : 0, info.current?.level ?? 0);
     return Array.from({ length: top }, (_, index) => top - index);

@@ -1,13 +1,13 @@
 //! The engine pool and the build it holds, shared by every command the window sends.
 
 use crate::builds;
-use crate::idle::IdleTimer;
-use pob_engine::{find_pob_root, Error, GemOptions, GemRow, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, Result};
+use crate::idle::{IdleTimer, Signal};
+use pob_engine::{find_pob_root, Error, GemOptions, GemRow, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, PowerProgress, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// The engines after engine 0 stop after this long without node power or gem power.
@@ -23,7 +23,8 @@ pub struct Status {
     pub engines: usize,
     /// The engines that run for node power and gem power.
     pub capacity: usize,
-    /// The other engines are starting, because node power or gem power asked for them.
+    /// Some of the other engines are starting, because node power or gem power asked for them. Node power and gem
+    /// power don't wait for them: they join the work as they come up.
     pub growing: bool,
     pub pinned: bool,
     pub boot_ms: u64,
@@ -104,6 +105,22 @@ pub struct Power {
     pub engines: usize,
 }
 
+/// Node power so far, while engines are starting: the nodes of one more slice. The `Power` that ends the request
+/// holds all of them.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PowerPart {
+    pub ticket: u64,
+    pub nodes: Vec<PowerRow>,
+    /// The largest values over every node so far.
+    pub power_max: PowerMax,
+    /// Slices that came back, of how many.
+    pub done: usize,
+    pub slices: usize,
+    pub engines: usize,
+    pub ms: u64,
+}
+
 /// The gems that could go into one socket, as PoB's gem list ranks them (`src/Ext/Engine/Gems.lua`).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,6 +156,8 @@ pub struct Shared {
     gem_requests: AtomicU64,
     /// When the engines after engine 0 stop, while they run.
     idle: IdleTimer,
+    /// Raised by the pool when an engine that is starting is ready to join.
+    engine_ready: Arc<Signal>,
     /// Tells the window the status changed.
     notify: Mutex<Option<Box<dyn Fn(Status) + Send + Sync>>>,
 }
@@ -159,7 +178,15 @@ fn not_ready() -> Error {
 impl Shared {
     pub fn new() -> Shared {
         let status = Status { state: "starting", engines: 0, capacity: 0, growing: false, pinned: false, boot_ms: 0, error: None, pob_root: None, pob_version: None };
-        Shared { status: Mutex::new(status), session: Mutex::new(None), power_requests: AtomicU64::new(0), gem_requests: AtomicU64::new(0), idle: IdleTimer::default(), notify: Mutex::new(None) }
+        Shared {
+            status: Mutex::new(status),
+            session: Mutex::new(None),
+            power_requests: AtomicU64::new(0),
+            gem_requests: AtomicU64::new(0),
+            idle: IdleTimer::default(),
+            engine_ready: Arc::default(),
+            notify: Mutex::new(None),
+        }
     }
 
     /// Calls `tell` with the status whenever it changes after the engines have started.
@@ -178,30 +205,50 @@ impl Shared {
         }
     }
 
-    /// Brings the engines for node power and gem power up to the build engine 0 holds, starting the ones that
-    /// aren't running, and shows in the status that they are starting.
+    /// Starts the engines for node power and gem power that aren't running, without waiting for them: they load
+    /// the build and join the work as they come up.
     fn prepare_power(&self, session: &mut Session) -> Result<()> {
         if session.pool.needs_extra_engines() {
-            
-            let starting = session.pool.len() < session.pool.capacity();
-            if starting {
-                self.update_status(|status| status.growing = true);
-            }
-            let synced = session.pool.start_extra_engines();
-            let running = session.pool.len();
-            self.update_status(|status| {
-                status.growing = false;
-                status.engines = running;
-            });
-            synced?;
+            session.pool.begin_extra_engines()?;
         }
+        self.show_engines(&mut session.pool);
         Ok(())
     }
 
+    /// Adds the engines that have come up, and shows how many run and whether others are starting.
+    fn show_engines(&self, pool: &mut Pool) {
+        for problem in pool.adopt_started_engines() {
+            eprintln!("path-of-slop: {problem}");
+        }
+        let (running, starting) = (pool.len(), pool.starting_engines() > 0);
+        let changed = {
+            let status = lock(&self.status);
+            status.engines != running || status.growing != starting
+        };
+        if changed {
+            self.update_status(|status| {
+                status.engines = running;
+                status.growing = starting;
+            });
+        }
+    }
+
     /// The engines after engine 0 are only needed for a while after node power or gem power.
-    fn power_done(&self, session: &Session) {
-        if session.pool.len() > 1 {
+    fn power_done(&self, session: &mut Session) {
+        self.show_engines(&mut session.pool);
+        if session.pool.len() > 1 || session.pool.starting_engines() > 0 {
             self.idle.restart(IDLE_STOP);
+        }
+    }
+
+    /// Adds each engine that has started to the pool as soon as it is ready, also when no node power or gem power
+    /// is running then. Never returns: run it on a thread of its own. It sleeps until an engine is ready.
+    pub fn adopt_started_engines(&self) {
+        loop {
+            self.engine_ready.wait();
+            if let Some(session) = lock(&self.session).as_mut() {
+                self.show_engines(&mut session.pool);
+            }
         }
     }
 
@@ -218,7 +265,10 @@ impl Shared {
             self.idle.clear();
             if let Some(session) = guard.as_mut() {
                 session.pool.stop_extra_engines();
-                self.update_status(|status| status.engines = 1);
+                self.update_status(|status| {
+                    status.engines = 1;
+                    status.growing = false;
+                });
             }
         }
     }
@@ -240,6 +290,8 @@ impl Shared {
             let mut config = PoolConfig::new(&root);
             config.engines = std::env::var("POB_ENGINES").ok().and_then(|count| count.parse().ok()).unwrap_or(0);
             config.lazy = true;
+            let ready = self.engine_ready.clone();
+            config.on_engine_ready = Some(Arc::new(move || ready.raise()));
             let pool = Pool::start(config)?;
             let version = pool.request(0, &json!({ "cmd": "ping" }))?["version"].as_str().map(str::to_string);
             Ok((root, pool, version))
@@ -376,8 +428,9 @@ impl Shared {
 
     /// The power of every passive node for `stat` (None: PoB's combined offence/defence view).
     /// Returns None when a newer request arrived while this one waited for the engines.
-    /// `ticket` is the caller's own name for the request and comes back with the answer.
-    pub fn node_power(&self, stat: Option<String>, max_depth: Option<u32>, ticket: u64) -> Result<Option<Power>> {
+    /// `ticket` is the caller's own name for the request and comes back with the answer. While engines are starting,
+    /// `on_part` gets the nodes slice by slice as they are worked out.
+    pub fn node_power(&self, stat: Option<String>, max_depth: Option<u32>, ticket: u64, mut on_part: impl FnMut(PowerPart)) -> Result<Option<Power>> {
         let arrival = self.power_requests.fetch_add(1, Ordering::SeqCst) + 1;
         let mut guard = lock(&self.session);
         if self.power_requests.load(Ordering::SeqCst) != arrival {
@@ -389,7 +442,15 @@ impl Shared {
         }
         let began = Instant::now();
         self.prepare_power(session)?;
-        let power = session.pool.node_power(&PowerOptions { stat: stat.clone(), max_depth });
+        let options = PowerOptions { stat: stat.clone(), max_depth };
+        let power = session.pool.node_power_as_engines_join(&options, &mut |part: PowerProgress| {
+            let engines = part.engines;
+            if lock(&self.status).engines != engines {
+                self.update_status(|status| status.engines = engines);
+            }
+            let nodes = part.nodes.iter().cloned().map(PowerRow::from).collect();
+            on_part(PowerPart { ticket, nodes, power_max: part.power_max, done: part.done, slices: part.slices, engines, ms: millis(began) });
+        });
         self.power_done(session);
         let power = power?;
         Ok(Some(Power { ticket, stat, max_depth, nodes: power.nodes.into_iter().map(PowerRow::from).collect(), power_max: power.power_max, ms: millis(began), engines: session.pool.len() }))
@@ -439,7 +500,7 @@ impl Shared {
         }
         let began = Instant::now();
         self.prepare_power(session)?;
-        let ranking = session.pool.gem_power(&group, slot, &options);
+        let ranking = session.pool.gem_power_as_engines_join(&group, slot, &options);
         self.power_done(session);
         let ranking = ranking?;
         Ok(Some(GemRanking {

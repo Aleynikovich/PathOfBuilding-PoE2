@@ -23,7 +23,7 @@ interface Props {
   ranking: Ranking | null;
   power: Power | null;
   busy: boolean;
-  /** The other engines are starting for this run: the first one after a while takes a few seconds longer. */
+  /** Some of the other engines are starting: engine 0 works meanwhile, and the others join as they come up. */
   startingEngines: boolean;
   error: string | null;
   stats: PowerStat[];
@@ -138,8 +138,10 @@ export function PowerPanel({ ranking, power, busy, startingEngines, error, stats
         <p className="power-note" aria-live="polite">
           {error ? (
             <span className="bad">{error}</span>
+          ) : busy && power?.partial ? (
+            <span className="working"><span className="spinner" />{format.number(power.nodes.length)} nodes so far on {power.engines} {power.engines === 1 ? "engine" : "engines"}{startingEngines ? ", more starting" : ""}…</span>
           ) : busy ? (
-            <span className="working"><span className="spinner" />{startingEngines ? "Starting the engines…" : `Calculating${power ? "" : " on every core"}…`}</span>
+            <span className="working"><span className="spinner" />{startingEngines ? "Calculating while the engines start…" : `Calculating${power ? "" : " on every core"}…`}</span>
           ) : power ? (
             <>
               {format.number(power.nodes.length)} nodes in {format.seconds(power.ms)} on {power.engines} engines · {rows.length} improve this
@@ -148,7 +150,7 @@ export function PowerPanel({ ranking, power, busy, startingEngines, error, stats
         </p>
       </header>
 
-      <ol className={busy ? "rows stale" : "rows"} ref={list}>
+      <ol className={busy && !power?.partial ? "rows stale" : "rows"} ref={list}>
         {ranking && rows.slice(0, shown).map((entry, index) => {
           const open = focus === entry.node.id;
           const ascendancy = Boolean(entry.node.ascendancy);

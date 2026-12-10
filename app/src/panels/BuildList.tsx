@@ -52,7 +52,7 @@ function EngineLine({ status }: { status: EngineStatus }) {
     return <p className="engine bad" title={status.error ?? ""}>The engines didn't start: {status.error}</p>;
   }
   if (status.growing) {
-    return <p className="engine"><span className="spinner" />Starting the engines for node power…</p>;
+    return <p className="engine"><span className="spinner" />Starting the engines for node power: {status.engines} of {status.capacity} running…</p>;
   }
   const more = status.capacity > status.engines ? `, ${status.capacity} for node power` : "";
   return (

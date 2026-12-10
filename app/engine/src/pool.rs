@@ -1,5 +1,9 @@
 //! A pool of PoB engines, one per thread, and the work that is split between them.
 
+mod joining;
+
+pub use joining::PowerProgress;
+
 use crate::cores;
 use crate::lua::Engine;
 use crate::{Error, Result};
@@ -10,7 +14,7 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -35,25 +39,41 @@ pub struct PoolConfig {
     /// The program started for each engine process; it must call
     /// [`crate::run_worker_if_requested`] first thing. Default: this program itself.
     pub worker_exe: Option<PathBuf>,
-    /// Start only engine 0 now. The rest of the `engines` start when [`Pool::sync_extra_engines`] is called
-    /// and stop with [`Pool::stop_extra_engines`]. Default: false, every engine starts at once.
+    /// Start only engine 0 now. The rest of the `engines` start when [`Pool::start_extra_engines`] or
+    /// [`Pool::begin_extra_engines`] is called and stop with [`Pool::stop_extra_engines`]. Default: false, every
+    /// engine starts at once.
     pub lazy: bool,
+    /// Called, from an engine's thread, when an engine that [`Pool::begin_extra_engines`] started is ready to join:
+    /// [`Pool::adopt_started_engines`] then adds it without waiting.
+    pub on_engine_ready: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl PoolConfig {
     pub fn new(pob_root: impl Into<PathBuf>) -> PoolConfig {
-        PoolConfig { pob_root: pob_root.into(), engines: 0, pin: true, idle_gc: true, in_process: false, worker_exe: None, lazy: false }
+        PoolConfig { pob_root: pob_root.into(), engines: 0, pin: true, idle_gc: true, in_process: false, worker_exe: None, lazy: false, on_engine_ready: None }
     }
 }
 
+/// What is done with an engine's answer, and the time it spent on it.
+type Reply = Box<dyn FnOnce(Result<String>, Duration) + Send>;
+
 enum Job {
-    Request(String, mpsc::Sender<(Result<String>, Duration)>),
+    Request(String, Reply),
     Stop,
 }
 
 struct Worker {
     jobs: mpsc::Sender<Job>,
     thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Worker {
+    /// Queues a request; `reply` gets the answer, or an error when the engine has stopped.
+    fn send(&self, engine: usize, request: String, reply: Reply) {
+        if let Err(mpsc::SendError(Job::Request(_, reply))) = self.jobs.send(Job::Request(request, reply)) {
+            reply(Err(Error::new(format!("engine {engine} has stopped"))), Duration::ZERO);
+        }
+    }
 }
 
 /// Where the engines live.
@@ -149,6 +169,12 @@ pub struct Pending {
 }
 
 impl Pending {
+    /// A reply that the returned Pending waits for.
+    fn channel() -> (Reply, Pending) {
+        let (sender, answer) = mpsc::channel();
+        (Box::new(move |result, spent| drop(sender.send((result, spent)))), Pending { answer })
+    }
+
     /// Waits for the answer. A request the engine refused (`ok = false`) is an error.
     pub fn wait(self) -> Result<Value> {
         self.wait_timed().map(|(value, _)| value)
@@ -157,13 +183,18 @@ impl Pending {
     /// Like [`Pending::wait`], with the time the engine spent on the request.
     pub fn wait_timed(self) -> Result<(Value, Duration)> {
         let (text, spent) = self.answer.recv().map_err(|_| Error::new("an engine thread stopped before it answered"))?;
-        let value: Value = serde_json::from_str(&text?).map_err(|e| Error::new(format!("an engine answered with invalid JSON: {e}")))?;
-        if value.get("ok").and_then(Value::as_bool) == Some(true) {
-            Ok((value, spent))
-        } else {
-            let message = value.get("error").and_then(Value::as_str).unwrap_or("the engine refused the request without saying why");
-            Err(Error::new(message))
-        }
+        Ok((answer_value(text)?, spent))
+    }
+}
+
+/// An engine's answer as JSON. A request the engine refused (`ok = false`) is an error.
+fn answer_value(text: Result<String>) -> Result<Value> {
+    let value: Value = serde_json::from_str(&text?).map_err(|e| Error::new(format!("an engine answered with invalid JSON: {e}")))?;
+    if value.get("ok").and_then(Value::as_bool) == Some(true) {
+        Ok(value)
+    } else {
+        let message = value.get("error").and_then(Value::as_str).unwrap_or("the engine refused the request without saying why");
+        Err(Error::new(message))
     }
 }
 
@@ -355,6 +386,8 @@ pub struct Pool {
     /// The build as it was loaded, and every request that changed it since, in order: what an engine that starts
     /// later is given, so that it holds the build as it is now and has the same history of edits.
     origin: Option<Origin>,
+    /// Engines that are starting and join when they hold the build (joining.rs).
+    joining: joining::Joining,
 }
 
 struct Origin {
@@ -392,6 +425,7 @@ impl Pool {
             cores,
             capacity,
             origin: None,
+            joining: joining::Joining::new(config.on_engine_ready),
         };
         pool.start_workers(0, if config.lazy { 1 } else { capacity })?;
         pool.boot_time = started.elapsed();
@@ -403,38 +437,12 @@ impl Pool {
     fn start_workers(&mut self, from: usize, to: usize) -> Result<()> {
         let (ready_tx, ready_rx) = mpsc::channel::<(usize, Result<()>)>();
         for index in from..to {
-            let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
-            let backend = self.backend.clone();
             let ready = ready_tx.clone();
-            let core = if self.cores.is_empty() { None } else { Some(self.cores[index % self.cores.len()]) };
-            let spawned = thread::Builder::new().name(format!("pob-engine-{index}")).stack_size(ENGINE_STACK_BYTES).spawn(move || {
-                let mut engine = match Link::open(&backend, core) {
-                    Ok(engine) => {
-                        let _ = ready.send((index, Ok(())));
-                        engine
-                    }
-                    Err(error) => {
-                        let _ = ready.send((index, Err(error)));
-                        return;
-                    }
-                };
-                drop(ready);
-                for job in jobs_rx {
-                    match job {
-                        Job::Request(request, reply) => {
-                            let began = Instant::now();
-                            let answer = engine.ask(&request);
-                            let _ = reply.send((answer, began.elapsed()));
-                        }
-                        Job::Stop => break,
-                    }
-                }
-            });
-            match spawned {
-                Ok(thread) => self.workers.push(Worker { jobs: jobs_tx, thread: Some(thread) }),
-                Err(e) => {
+            match self.spawn_worker(index, move |booted| drop(ready.send((index, booted)))) {
+                Ok(worker) => self.workers.push(worker),
+                Err(error) => {
                     self.stop_workers(from);
-                    return Err(Error::new(format!("can't start an engine thread: {e}")));
+                    return Err(error);
                 }
             }
         }
@@ -454,6 +462,47 @@ impl Pool {
             }
             None => Ok(()),
         }
+    }
+
+    /// Starts the thread of engine `index`, which starts the engine and then answers the requests sent to it, in
+    /// order. Doesn't wait: `booted` hears whether PoB loaded. Requests sent meanwhile wait for the engine.
+    fn spawn_worker(&self, index: usize, booted: impl FnOnce(Result<()>) + Send + 'static) -> Result<Worker> {
+        let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
+        let backend = self.backend.clone();
+        let core = if self.cores.is_empty() { None } else { Some(self.cores[index % self.cores.len()]) };
+        let thread = thread::Builder::new()
+            .name(format!("pob-engine-{index}"))
+            .stack_size(ENGINE_STACK_BYTES)
+            .spawn(move || {
+                let mut engine = match Link::open(&backend, core) {
+                    Ok(engine) => {
+                        booted(Ok(()));
+                        engine
+                    }
+                    Err(error) => {
+                        booted(Err(error));
+                        // Requests that were waiting for it hear that it stopped; later ones can't be sent
+                        for job in jobs_rx.try_iter() {
+                            if let Job::Request(_, reply) = job {
+                                reply(Err(Error::new(format!("engine {index} failed to start"))), Duration::ZERO);
+                            }
+                        }
+                        return;
+                    }
+                };
+                for job in jobs_rx {
+                    match job {
+                        Job::Request(request, reply) => {
+                            let began = Instant::now();
+                            let answer = engine.ask(&request);
+                            reply(answer, began.elapsed());
+                        }
+                        Job::Stop => break,
+                    }
+                }
+            })
+            .map_err(|e| Error::new(format!("can't start an engine thread: {e}")))?;
+        Ok(Worker { jobs: jobs_tx, thread: Some(thread) })
     }
 
     /// Stops the engines from index `from` on and waits until they have ended.
@@ -482,49 +531,16 @@ impl Pool {
     /// Starts the engines that aren't running and brings them to the build as it is now: each loads the build
     /// as it was loaded and repeats every edit made since, in order, so that it holds the same build with the
     /// same history of edits (undo and redo work on it) and the engines still agree on everything, such as which
-    /// of two equally short paths leads to a node. Needs a loaded build. Does nothing when every engine runs.
+    /// of two equally short paths leads to a node. Needs a loaded build. Waits until every one of them has joined
+    /// ([`Pool::begin_extra_engines`] doesn't wait). Does nothing when every engine runs.
     pub fn start_extra_engines(&mut self) -> Result<()> {
-        if !self.needs_extra_engines() {
-            return Ok(());
-        }
-        let Some(origin) = &self.origin else {
-            return Err(Error::new("no build is loaded"));
-        };
-        let (load, edits) = (json!({ "cmd": "load", "xml": origin.xml, "name": origin.name }), origin.edits.clone());
-        let running = self.workers.len();
-        self.start_workers(running, self.capacity)?;
-        let replay = |pool: &Pool| -> Result<()> {
-            let mut pending = Vec::new();
-            for engine in running..pool.len() {
-                pending.push((engine, pool.send(engine, &load)));
-                for edit in &edits {
-                    pending.push((engine, pool.send_text(engine, edit.clone())));
-                }
-            }
-            for (engine, answer) in pending {
-                answer.wait().map_err(|e| Error::new(format!("engine {engine} couldn't repeat the edits of the build: {e}")))?;
-            }
-            // They hold what engine 0 holds
-            let reference = pool.request(0, &json!({ "cmd": "tree.state" }))?;
-            let summary = pool.request(0, &json!({ "cmd": "summary" }))?["summary"].clone();
-            for engine in running..pool.len() {
-                let state = pool.request(engine, &json!({ "cmd": "tree.state" }))?;
-                if state["state"] != reference["state"] || pool.request(engine, &json!({ "cmd": "summary" }))?["summary"] != summary {
-                    return Err(Error::new(format!("engine {engine} holds the build differently from engine 0")));
-                }
-            }
-            Ok(())
-        };
-        if let Err(error) = replay(self) {
-            // Engines that don't hold the build must not be used
-            self.stop_workers(running);
-            return Err(error);
-        }
-        Ok(())
+        self.begin_extra_engines()?;
+        self.wait_for_started_engines()
     }
 
     /// Stops every engine but engine 0, which frees their memory. [`Pool::start_extra_engines`] starts them again.
     pub fn stop_extra_engines(&mut self) {
+        self.joining.stop_all();
         self.stop_workers(1);
     }
 
@@ -553,15 +569,12 @@ impl Pool {
     }
 
     fn send_text(&self, engine: usize, request: String) -> Pending {
-        let (reply, answer) = mpsc::channel();
-        let failure = match self.workers.get(engine) {
-            Some(worker) => worker.jobs.send(Job::Request(request, reply.clone())).err().map(|_| format!("engine {engine} has stopped")),
-            None => Some(format!("there is no engine {engine}")),
-        };
-        if let Some(message) = failure {
-            let _ = reply.send((Err(Error::new(message)), Duration::ZERO));
+        let (reply, pending) = Pending::channel();
+        match self.workers.get(engine) {
+            Some(worker) => worker.send(engine, request, reply),
+            None => reply(Err(Error::new(format!("there is no engine {engine}"))), Duration::ZERO),
         }
-        Pending { answer }
+        pending
     }
 
     /// Sends a request to one engine and waits for its answer.
@@ -580,6 +593,7 @@ impl Pool {
         let answers = self.broadcast(&json!({ "cmd": "load", "xml": xml, "name": name }))?;
         let summary = answers.first().map(|answer| answer["summary"].clone()).ok_or_else(|| Error::new("the pool has no engines"))?;
         self.origin = Some(Origin { xml: xml.to_string(), name: name.to_string(), edits: Vec::new() });
+        self.retarget_started_engines();
         for (engine, answer) in answers.iter().enumerate().skip(1) {
             if answer["summary"] != summary {
                 return Err(Error::new(format!("engine {engine} loaded the build differently from engine 0")));
@@ -606,6 +620,7 @@ impl Pool {
             if let Some(origin) = &mut self.origin {
                 origin.edits.push(request.to_string());
             }
+            self.joining.build_changed();
         }
         answers.swap_remove(0)
     }
@@ -749,6 +764,7 @@ impl Pool {
 
 impl Drop for Pool {
     fn drop(&mut self) {
+        self.joining.stop_all();
         for worker in &self.workers {
             let _ = worker.jobs.send(Job::Stop);
         }

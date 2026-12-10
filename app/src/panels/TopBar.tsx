@@ -63,7 +63,7 @@ interface Props {
 
 /** The bar across the top: which build is open, and what was done to it. */
 export function TopBar({ status, name, summary, state, editing, buildsOpen, builds, onBuilds, layout, onUndo, onRedo, onReset, onSave }: Props) {
-  const engines = status.state === "ready" ? (status.growing ? "Starting engines…" : `${status.engines} ${status.engines === 1 ? "engine" : "engines"} · PoB ${status.pobVersion ?? "?"}`) : status.state === "failed" ? "Engines failed" : "Starting engines…";
+  const engines = status.state === "ready" ? (status.growing ? `Starting engines… ${status.engines} of ${status.capacity}` : `${status.engines} ${status.engines === 1 ? "engine" : "engines"} · PoB ${status.pobVersion ?? "?"}`) : status.state === "failed" ? "Engines failed" : "Starting engines…";
   return (
     <header className="topbar">
       <div className="topbar-builds">

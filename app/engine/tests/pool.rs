@@ -3,6 +3,8 @@
 use pob_engine::{find_pob_root, NodePower, Pool, PoolConfig, PowerOptions};
 use serde_json::json;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 fn start(engines: usize, in_process: bool) -> (Pool, PathBuf) {
     let root = find_pob_root(None).expect("the PoB checkout");
@@ -255,4 +257,87 @@ fn engines_started_later_hold_the_build_as_it_is() {
         assert_eq!(lazy.request(engine, &json!({ "cmd": "tree.state" })).expect("the state")["state"]["canRedo"], false);
     }
     assert_eq!(lazy.edit(&json!({ "cmd": "undo" })).expect("undo on three engines")["summary"], edited["summary"]);
+}
+
+/// The pool the window runs, when node power or gem power is asked for: engine 0 starts on the work at once and the
+/// others join as they come up, holding the build as it is (edits made while they started included). The numbers
+/// are those of one engine.
+#[test]
+fn engines_join_the_work_as_they_come_up() {
+    let (mut one, fixture) = start(1, true);
+    let summary = one.load_build_file(&fixture).expect("the build loads");
+
+    let root = find_pob_root(None).expect("the PoB checkout");
+    let mut config = PoolConfig::new(&root);
+    config.engines = 3;
+    config.pin = false;
+    config.lazy = true;
+    config.worker_exe = Some(PathBuf::from(env!("CARGO_BIN_EXE_pob-engine")));
+    let ready = Arc::new(AtomicUsize::new(0));
+    let heard = ready.clone();
+    config.on_engine_ready = Some(Arc::new(move || {
+        heard.fetch_add(1, Ordering::SeqCst);
+    }));
+    let mut lazy = Pool::start(config).expect("the pool starts");
+    assert_eq!(lazy.load_build_file(&fixture).expect("the build loads"), summary);
+    // Engines can be stopped while they start
+    lazy.begin_extra_engines().expect("the others start");
+    assert_eq!((lazy.len(), lazy.starting_engines()), (1, 2));
+    lazy.stop_extra_engines();
+    assert_eq!((lazy.len(), lazy.starting_engines()), (1, 0));
+
+    // An edit sent before the others started, and one while they start: they catch up on it when they join
+    let tree = one.request(0, &json!({ "cmd": "tree" })).expect("the tree");
+    let target = tree["state"]["reach"].as_array().expect("reachable nodes").iter().find(|entry| entry[1] == 2).expect("a node two points away")[0].clone();
+    let edits = [json!({ "cmd": "tree.alloc", "id": target }), json!({ "cmd": "config.set", "var": "enemyLevel", "value": 40 })];
+    let edited = one.edit(&edits[0]).expect("one engine allocates");
+    assert_eq!(lazy.edit(&edits[0]).expect("engine 0 allocates")["summary"], edited["summary"]);
+    lazy.begin_extra_engines().expect("the others start");
+    assert_eq!((lazy.len(), lazy.starting_engines()), (1, 2));
+    let edited = one.edit(&edits[1]).expect("one engine sets an option");
+    assert_eq!(lazy.edit(&edits[1]).expect("engine 0 sets an option")["summary"], edited["summary"]);
+    assert_eq!(lazy.len(), 1);
+
+    // One stat over the whole tree takes one engine several times as long as an engine takes to start, so the
+    // others join while it runs. Its slices come back one by one, and together they are the whole answer
+    let life = PowerOptions { stat: Some("Life".to_string()), max_depth: None };
+    let mut parts = Vec::new();
+    let joined = lazy
+        .node_power_as_engines_join(&life, &mut |part| parts.push((part.nodes.len(), part.done, part.slices, part.engines)))
+        .expect("node power while engines join");
+    assert!(parts.len() > 3, "{} parts", parts.len());
+    assert_eq!(parts.iter().map(|part| part.0).sum::<usize>(), joined.nodes.len());
+    assert!(parts.iter().enumerate().all(|(index, part)| part.1 == index + 1 && part.2 == parts.len()));
+    assert!(parts.last().expect("a part").3 > 1, "no engine joined while one stat ran over the whole tree: {:?}", parts.iter().map(|part| part.3).collect::<Vec<_>>());
+    assert!(ready.load(Ordering::SeqCst) >= 1);
+
+    // Once all have joined, they hold the build as engine 0 does, and work as one pool, which gives the same numbers
+    lazy.start_extra_engines().expect("the others join");
+    assert_eq!((lazy.len(), lazy.starting_engines()), (3, 0));
+    assert!(lazy.broadcast(&json!({ "cmd": "summary" })).expect("every engine's summary").iter().all(|answer| answer["summary"] == edited["summary"]));
+    let expected = power(&lazy, Some("Life"), None);
+    assert_eq!(joined.nodes, expected.nodes);
+    assert_eq!(joined.power_max, expected.power_max);
+    let mut quiet = |_: pob_engine::PowerProgress| panic!("no slices are reported when every engine runs");
+    assert_eq!(lazy.node_power_as_engines_join(&PowerOptions::default(), &mut quiet).expect("node power").nodes, power(&one, None, None).nodes);
+    assert_eq!(lazy.edit(&json!({ "cmd": "undo" })).expect("undo on every engine")["state"], one.edit(&json!({ "cmd": "undo" })).expect("undo")["state"]);
+
+    // Gem power doesn't wait for them either
+    lazy.stop_extra_engines();
+    lazy.begin_extra_engines().expect("the others start again");
+    let (group, slot) = main_socket(&one);
+    let supports = pob_engine::GemOptions::default();
+    let ranking = lazy.gem_power_as_engines_join(&group, slot, &supports).expect("gem power while engines join");
+    let expected = one.gem_power(&group, slot, &supports).expect("one engine ranks");
+    assert_eq!((ranking.base, &ranking.rows), (expected.base, &expected.rows));
+
+    // A build opened while engines start: they open it too
+    lazy.stop_extra_engines();
+    lazy.begin_extra_engines().expect("the others start again");
+    assert_eq!(lazy.load_build_file(&fixture).expect("the build loads again"), summary);
+    one.load_build_file(&fixture).expect("the build loads again");
+    lazy.start_extra_engines().expect("the others join");
+    assert_eq!(lazy.len(), 3);
+    assert_eq!(power(&lazy, Some("Life"), Some(3)).nodes, power(&one, Some("Life"), Some(3)).nodes);
+    assert!(lazy.broadcast(&json!({ "cmd": "tree.state" })).expect("every engine's state").iter().all(|answer| answer["state"]["canUndo"] == false));
 }

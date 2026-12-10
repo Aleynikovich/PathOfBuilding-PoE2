@@ -16,7 +16,7 @@ mod worker;
 
 pub use cores::{default_engine_count, physical_core_count, DEFAULT_ENGINES_MAX};
 pub use worker::run_worker_if_requested;
-pub use pool::{GemOptions, GemPower, GemRow, NodePower, Pending, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, PowerTiming};
+pub use pool::{GemOptions, GemPower, GemRow, NodePower, Pending, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, PowerProgress, PowerTiming};
 
 use std::fmt;
 use std::path::{Path, PathBuf};

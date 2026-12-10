@@ -14,7 +14,7 @@ mod popout;
 mod session;
 
 use pob_engine::GemOptions;
-use session::{Edited, GemRanking, Opened, Power, Shared, Status};
+use session::{Edited, GemRanking, Opened, Power, PowerPart, Shared, Status};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::webview::PageLoadEvent;
@@ -85,9 +85,10 @@ async fn edit_tree(shared: State<'_, Arc<Shared>>, op: String, id: Option<u64>, 
     blocking(&shared, move |shared| shared.edit(&op, id, attribute)).await
 }
 
+/// `on_part` hears of the nodes worked out so far while the engines for node power are starting.
 #[tauri::command]
-async fn node_power(shared: State<'_, Arc<Shared>>, stat: Option<String>, max_depth: Option<u32>, ticket: u64) -> Result<Option<Power>, String> {
-    blocking(&shared, move |shared| shared.node_power(stat, max_depth, ticket)).await
+async fn node_power(shared: State<'_, Arc<Shared>>, stat: Option<String>, max_depth: Option<u32>, ticket: u64, on_part: tauri::ipc::Channel<PowerPart>) -> Result<Option<Power>, String> {
+    blocking(&shared, move |shared| shared.node_power(stat, max_depth, ticket, |part| drop(on_part.send(part)))).await
 }
 
 /// What allocating (or deallocating) a node would change, without doing it.
@@ -216,6 +217,8 @@ fn main() {
             }
             let stopper = shared.clone();
             std::thread::Builder::new().name("stop-idle-engines".to_string()).spawn(move || stopper.stop_idle_engines())?;
+            let adopter = shared.clone();
+            std::thread::Builder::new().name("adopt-started-engines".to_string()).spawn(move || adopter.adopt_started_engines())?;
             std::thread::Builder::new().name("start-engines".to_string()).spawn(move || {
                 let status = shared.start_engines();
                 let _ = handle.emit(STATUS_EVENT, status);
