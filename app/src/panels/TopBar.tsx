@@ -67,7 +67,7 @@ interface Props {
 
 /** The bar across the top: which build is open, and what was done to it. */
 export function TopBar({ status, name, summary, state, editing, buildsOpen, builds, onBuilds, layout, onUndo, onRedo, onReset, onSave, character, onSaveFile }: Props) {
-  const engines = status.state === "ready" ? `${status.engines} engines · PoB ${status.pobVersion ?? "?"}` : status.state === "failed" ? "Engines failed" : "Starting engines…";
+  const engines = status.state === "ready" ? (status.growing ? "Starting engines…" : `${status.engines} ${status.engines === 1 ? "engine" : "engines"} · PoB ${status.pobVersion ?? "?"}`) : status.state === "failed" ? "Engines failed" : "Starting engines…";
   return (
     <header className="topbar">
       <div className="topbar-builds">
@@ -97,7 +97,7 @@ export function TopBar({ status, name, summary, state, editing, buildsOpen, buil
         {onSaveFile && <button className="btn gold" disabled={!name} onClick={onSaveFile} title="Write the build, with your changes, to its file, or for a new build to one you name (Ctrl+S)">Save</button>}
         <button className="btn gold" disabled={!name} onClick={onSave} title="Write the build, with your changes, to a file PoB can open">Save as…</button>
         <span className={status.state === "failed" ? "engines bad" : "engines"} title={status.error ?? status.pobRoot ?? ""}>
-          <span className={`dot ${status.state}`} />{engines}
+          <span className={status.growing ? "dot starting" : `dot ${status.state}`} />{engines}
         </span>
       </div>
     </header>

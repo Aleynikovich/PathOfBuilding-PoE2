@@ -20,7 +20,7 @@ const ENGINE_STACK_BYTES: usize = 16 * 1024 * 1024;
 pub struct PoolConfig {
     /// The PoB checkout (the folder that holds `src/` and `runtime/`).
     pub pob_root: PathBuf,
-    /// How many engines to start. 0 means one per physical core.
+    /// How many engines to start. 0 means one per physical core, at most 8.
     pub engines: usize,
     /// Keep each engine on its own physical core.
     pub pin: bool,
@@ -35,11 +35,14 @@ pub struct PoolConfig {
     /// The program started for each engine process; it must call
     /// [`crate::run_worker_if_requested`] first thing. Default: this program itself.
     pub worker_exe: Option<PathBuf>,
+    /// Start only engine 0 now. The rest of the `engines` start when [`Pool::sync_extra_engines`] is called
+    /// and stop with [`Pool::stop_extra_engines`]. Default: false, every engine starts at once.
+    pub lazy: bool,
 }
 
 impl PoolConfig {
     pub fn new(pob_root: impl Into<PathBuf>) -> PoolConfig {
-        PoolConfig { pob_root: pob_root.into(), engines: 0, pin: true, idle_gc: true, in_process: false, worker_exe: None }
+        PoolConfig { pob_root: pob_root.into(), engines: 0, pin: true, idle_gc: true, in_process: false, worker_exe: None, lazy: false }
     }
 }
 
@@ -344,6 +347,20 @@ pub struct Pool {
     boot_time: Duration,
     pinned: bool,
     idle_gc: bool,
+    backend: Backend,
+    /// The physical cores engines are pinned to; empty when they aren't.
+    cores: Vec<usize>,
+    /// How many engines the pool has when every one of them runs.
+    capacity: usize,
+    /// The build as it was loaded, and every request that changed it since, in order: what an engine that starts
+    /// later is given, so that it holds the build as it is now and has the same history of edits.
+    origin: Option<Origin>,
+}
+
+struct Origin {
+    xml: String,
+    name: String,
+    edits: Vec<String>,
 }
 
 impl Pool {
@@ -365,53 +382,150 @@ impl Pool {
         };
 
         let cores = if config.pin { cores::physical_cores() } else { Vec::new() };
-        let count = if config.engines == 0 { cores::physical_core_count() } else { config.engines };
-        let (ready_tx, ready_rx) = mpsc::channel::<(usize, Result<()>)>();
-        let mut pool = Pool { workers: Vec::with_capacity(count), boot_time: Duration::ZERO, pinned: !cores.is_empty(), idle_gc: config.idle_gc };
-        for index in 0..count {
-            let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
-            let backend = backend.clone();
-            let ready = ready_tx.clone();
-            let core = if cores.is_empty() { None } else { Some(cores[index % cores.len()]) };
-            let thread = thread::Builder::new()
-                .name(format!("pob-engine-{index}"))
-                .stack_size(ENGINE_STACK_BYTES)
-                .spawn(move || {
-                    let mut engine = match Link::open(&backend, core) {
-                        Ok(engine) => {
-                            let _ = ready.send((index, Ok(())));
-                            engine
-                        }
-                        Err(error) => {
-                            let _ = ready.send((index, Err(error)));
-                            return;
-                        }
-                    };
-                    drop(ready);
-                    for job in jobs_rx {
-                        match job {
-                            Job::Request(request, reply) => {
-                                let began = Instant::now();
-                                let answer = engine.ask(&request);
-                                let _ = reply.send((answer, began.elapsed()));
-                            }
-                            Job::Stop => break,
-                        }
-                    }
-                })
-                .map_err(|e| Error::new(format!("can't start an engine thread: {e}")))?;
-            pool.workers.push(Worker { jobs: jobs_tx, thread: Some(thread) });
-        }
-        drop(ready_tx);
-        for _ in 0..count {
-            match ready_rx.recv() {
-                Ok((_, Ok(()))) => {}
-                Ok((index, Err(error))) => return Err(Error::new(format!("engine {index} failed to start: {error}"))),
-                Err(_) => return Err(Error::new("an engine thread died while PoB was loading")),
-            }
-        }
+        let capacity = if config.engines == 0 { cores::default_engine_count() } else { config.engines };
+        let mut pool = Pool {
+            workers: Vec::with_capacity(capacity),
+            boot_time: Duration::ZERO,
+            pinned: !cores.is_empty(),
+            idle_gc: config.idle_gc,
+            backend,
+            cores,
+            capacity,
+            origin: None,
+        };
+        pool.start_workers(0, if config.lazy { 1 } else { capacity })?;
         pool.boot_time = started.elapsed();
         Ok(pool)
+    }
+
+    /// Starts the engines with the indices `from..to` and waits until PoB has loaded in each of them. When one
+    /// fails, none of them stays.
+    fn start_workers(&mut self, from: usize, to: usize) -> Result<()> {
+        let (ready_tx, ready_rx) = mpsc::channel::<(usize, Result<()>)>();
+        for index in from..to {
+            let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
+            let backend = self.backend.clone();
+            let ready = ready_tx.clone();
+            let core = if self.cores.is_empty() { None } else { Some(self.cores[index % self.cores.len()]) };
+            let spawned = thread::Builder::new().name(format!("pob-engine-{index}")).stack_size(ENGINE_STACK_BYTES).spawn(move || {
+                let mut engine = match Link::open(&backend, core) {
+                    Ok(engine) => {
+                        let _ = ready.send((index, Ok(())));
+                        engine
+                    }
+                    Err(error) => {
+                        let _ = ready.send((index, Err(error)));
+                        return;
+                    }
+                };
+                drop(ready);
+                for job in jobs_rx {
+                    match job {
+                        Job::Request(request, reply) => {
+                            let began = Instant::now();
+                            let answer = engine.ask(&request);
+                            let _ = reply.send((answer, began.elapsed()));
+                        }
+                        Job::Stop => break,
+                    }
+                }
+            });
+            match spawned {
+                Ok(thread) => self.workers.push(Worker { jobs: jobs_tx, thread: Some(thread) }),
+                Err(e) => {
+                    self.stop_workers(from);
+                    return Err(Error::new(format!("can't start an engine thread: {e}")));
+                }
+            }
+        }
+        drop(ready_tx);
+        let mut failure = None;
+        for _ in from..to {
+            match ready_rx.recv() {
+                Ok((_, Ok(()))) => {}
+                Ok((index, Err(error))) => failure = failure.or(Some(Error::new(format!("engine {index} failed to start: {error}")))),
+                Err(_) => failure = failure.or(Some(Error::new("an engine thread died while PoB was loading"))),
+            }
+        }
+        match failure {
+            Some(error) => {
+                self.stop_workers(from);
+                Err(error)
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// Stops the engines from index `from` on and waits until they have ended.
+    fn stop_workers(&mut self, from: usize) {
+        let stopped = self.workers.split_off(from.min(self.workers.len()));
+        for worker in &stopped {
+            let _ = worker.jobs.send(Job::Stop);
+        }
+        for mut worker in stopped {
+            if let Some(thread) = worker.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// How many engines the pool has when all of them run.
+    pub fn capacity(&self) -> usize {
+        self.capacity
+    }
+
+    /// Whether some engines aren't running, and [`Pool::start_extra_engines`] has something to do.
+    pub fn needs_extra_engines(&self) -> bool {
+        self.workers.len() < self.capacity
+    }
+
+    /// Starts the engines that aren't running and brings them to the build as it is now: each loads the build
+    /// as it was loaded and repeats every edit made since, in order, so that it holds the same build with the
+    /// same history of edits (undo and redo work on it) and the engines still agree on everything, such as which
+    /// of two equally short paths leads to a node. Needs a loaded build. Does nothing when every engine runs.
+    pub fn start_extra_engines(&mut self) -> Result<()> {
+        if !self.needs_extra_engines() {
+            return Ok(());
+        }
+        let Some(origin) = &self.origin else {
+            return Err(Error::new("no build is loaded"));
+        };
+        let (load, edits) = (json!({ "cmd": "load", "xml": origin.xml, "name": origin.name }), origin.edits.clone());
+        let running = self.workers.len();
+        self.start_workers(running, self.capacity)?;
+        let replay = |pool: &Pool| -> Result<()> {
+            let mut pending = Vec::new();
+            for engine in running..pool.len() {
+                pending.push((engine, pool.send(engine, &load)));
+                for edit in &edits {
+                    pending.push((engine, pool.send_text(engine, edit.clone())));
+                }
+            }
+            for (engine, answer) in pending {
+                answer.wait().map_err(|e| Error::new(format!("engine {engine} couldn't repeat the edits of the build: {e}")))?;
+            }
+            // They hold what engine 0 holds
+            let reference = pool.request(0, &json!({ "cmd": "tree.state" }))?;
+            let summary = pool.request(0, &json!({ "cmd": "summary" }))?["summary"].clone();
+            for engine in running..pool.len() {
+                let state = pool.request(engine, &json!({ "cmd": "tree.state" }))?;
+                if state["state"] != reference["state"] || pool.request(engine, &json!({ "cmd": "summary" }))?["summary"] != summary {
+                    return Err(Error::new(format!("engine {engine} holds the build differently from engine 0")));
+                }
+            }
+            Ok(())
+        };
+        if let Err(error) = replay(self) {
+            // Engines that don't hold the build must not be used
+            self.stop_workers(running);
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Stops every engine but engine 0, which frees their memory. [`Pool::start_extra_engines`] starts them again.
+    pub fn stop_extra_engines(&mut self) {
+        self.stop_workers(1);
     }
 
     /// The number of engines.
@@ -435,9 +549,13 @@ impl Pool {
 
     /// Queues a request for one engine without waiting for the answer.
     pub fn send(&self, engine: usize, request: &Value) -> Pending {
+        self.send_text(engine, request.to_string())
+    }
+
+    fn send_text(&self, engine: usize, request: String) -> Pending {
         let (reply, answer) = mpsc::channel();
         let failure = match self.workers.get(engine) {
-            Some(worker) => worker.jobs.send(Job::Request(request.to_string(), reply.clone())).err().map(|_| format!("engine {engine} has stopped")),
+            Some(worker) => worker.jobs.send(Job::Request(request, reply.clone())).err().map(|_| format!("engine {engine} has stopped")),
             None => Some(format!("there is no engine {engine}")),
         };
         if let Some(message) = failure {
@@ -457,10 +575,11 @@ impl Pool {
         pending.into_iter().map(Pending::wait).collect()
     }
 
-    /// Loads a build from its XML into every engine and returns its summary.
-    pub fn load_build(&self, xml: &str, name: &str) -> Result<Value> {
+    /// Loads a build from its XML into every running engine and returns its summary.
+    pub fn load_build(&mut self, xml: &str, name: &str) -> Result<Value> {
         let answers = self.broadcast(&json!({ "cmd": "load", "xml": xml, "name": name }))?;
         let summary = answers.first().map(|answer| answer["summary"].clone()).ok_or_else(|| Error::new("the pool has no engines"))?;
+        self.origin = Some(Origin { xml: xml.to_string(), name: name.to_string(), edits: Vec::new() });
         for (engine, answer) in answers.iter().enumerate().skip(1) {
             if answer["summary"] != summary {
                 return Err(Error::new(format!("engine {engine} loaded the build differently from engine 0")));
@@ -473,7 +592,8 @@ impl Pool {
     /// every engine, so that they keep holding the same build, and returns what the build is
     /// now: `summary` and `state`. An edit PoB refuses is an error and changes nothing. Engines
     /// that answer differently are an error that says which, and where their answers first differ.
-    pub fn edit(&self, request: &Value) -> Result<Value> {
+    ///
+    pub fn edit(&mut self, request: &Value) -> Result<Value> {
         let pending: Vec<Pending> = (0..self.len()).map(|engine| self.send(engine, request)).collect();
         let mut answers: Vec<Result<Value>> = pending.into_iter().map(Pending::wait).collect();
         if answers.is_empty() {
@@ -482,11 +602,16 @@ impl Pool {
         if let Some(disagreement) = disagreement(&answers) {
             return Err(Error::new(format!("the engines no longer hold the same build ({disagreement}): load the build again")));
         }
+        if answers[0].is_ok() {
+            if let Some(origin) = &mut self.origin {
+                origin.edits.push(request.to_string());
+            }
+        }
         answers.swap_remove(0)
     }
 
     /// Loads a build file into every engine.
-    pub fn load_build_file(&self, path: &Path) -> Result<Value> {
+    pub fn load_build_file(&mut self, path: &Path) -> Result<Value> {
         let xml = std::fs::read_to_string(path).map_err(|e| Error::new(format!("can't read {}: {e}", path.display())))?;
         let name = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("Build");
         self.load_build(&xml, name)

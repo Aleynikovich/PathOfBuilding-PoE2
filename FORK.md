@@ -49,8 +49,8 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   `<user data>/LiveSync/characters/`. Design and hook list: `src/Ext/LiveSync/DESIGN.md`.
   Specs: `spec/System/TestLiveSync*_spec.lua`.
 - **Engine pool: node power on every core** (`src/Ext/Engine/`, `app/engine/`). Runs one copy of PoB per CPU
-  core, each working out a share of the passive tree, with upstream's calculation code unchanged. About 5 times
-  faster than PoB's own node power on an 8-core PC. It comes as a command-line program, `pob-engine`, and is
+  core (at most 8 by default), each working out a share of the passive tree, with upstream's calculation code
+  unchanged. About 5 times faster than PoB's own node power on an 8-core PC. It comes as a command-line program, `pob-engine`, and is
   what the new window below runs on; PoB's own window doesn't use it. Usage, design and measurements:
   `app/README.md`. Specs: `spec/System/TestEngineNodePower_spec.lua`, and `cargo test --release` in `app/`.
 - **A new window** (`app/src/`, `app/src-tauri/`, `app/gameart/`). A separate program, `path-of-slop.exe`,
@@ -59,7 +59,8 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   into other boxes, share a box as tabs, float, or pop out into windows of their own, and the arrangement is
   saved. The tree is drawn with the game's artwork, with the build's ascendancy in the middle circle. Node
   power (a mark on every node for what it would add, and the best next nodes) is off until asked for with the
-  Power button or the `P` key. Gear is shown as the game's inventory, and skills as rows in the style of the
+  Power button or the `P` key. One engine runs the build; the others start when node power or gem power is
+  asked for, and stop after 5 minutes without either, so the window stays light next to the game. Gear is shown as the game's inventory, and skills as rows in the style of the
   game's Skills panel, with a gem picker in the shape of the game's Gemcutting window that shows what each gem
   would change in its socket. Item art, skill and gem icons, the game's interface frames and its fonts are read
   at run time from your own Path of Exile 2 install (the Steam version; `POE2_PATH` points at it by hand); none

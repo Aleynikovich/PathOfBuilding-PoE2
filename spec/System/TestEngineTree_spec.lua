@@ -200,17 +200,23 @@ describe("Engine tree", function()
 		file:close()
 		assert.are.same(order(loadstring(text)().nodes), order(tree.nodes))
 
-		-- Why it needs doing: setting a missing string key to nil makes room for the key where its hash points, and
-		-- LuaJIT seeds string hashes at random in every process. Where that place holds a node that isn't at its own,
-		-- the node moves (for about one key in eight), as upstream's `self.nodes.root = nil` moves one in some engines.
+		-- Why it needs doing: setting a missing key to nil makes room for the key where its hash points. Where that
+		-- place holds a node that isn't at its own, the node moves (for about one key in eight). LuaJIT seeds the
+		-- hashes of strings at random in every process, so upstream's `self.nodes.root = nil` moves a node in some
+		-- engines and not in others. Numbers have no seed: a number that moves a node here moves it in every process,
+		-- so the spec shows the problem every time, whatever this process's seed is.
 		local parts = { "return { nodes = {" }
 		for _, id in ipairs(order(tree.nodes)) do
 			table.insert(parts, "["..id.."] = { },")
 		end
 		table.insert(parts, "} }")
 		local source = table.concat(parts, "\n")
-		local plain = order(loadstring(source)().nodes)
-		local function moved(ids)
+		local chunk = loadstring(source)
+		local plain = order(chunk().nodes)
+		local function moves(key)
+			local data = chunk()
+			data.nodes[key] = nil
+			local ids = order(data.nodes)
 			for index, id in ipairs(plain) do
 				if ids[index] ~= id then
 					return true
@@ -218,28 +224,34 @@ describe("Engine tree", function()
 			end
 			return false
 		end
-		-- The keys differ in their first letters too: with one shared prefix ("missing1", "missing2", ...) the hashes
-		-- of some seeds all point at places that hold no displaced node, and none of 400 keys moved anything.
-		local moves
-		for try = 1, 3000 do
-			local key = string.char(97 + try % 26, 97 + math.floor(try / 26) % 26, 97 + math.floor(try / 676) % 26)..try
-			local data = loadstring(source)()
-			data.nodes[key] = nil
-			if moved(order(data.nodes)) then
-				moves = key
-				break
+		local function firstMoving(keyOf)
+			for try = 1, 3000 do
+				if moves(keyOf(try)) then
+					return keyOf(try)
+				end
 			end
 		end
-		assert.is_truthy(moves, "no key moved a node")
-		-- Loaded the way the engine loads trees, the same key moves nothing
-		local data, guarded = Engine.Tree.LoadGuarded(function()
-			local loaded = loadstring(source)()
-			loaded.nodes[moves] = nil
-			return loaded
+		-- Halves, which are never node ids
+		local number = firstMoving(function(try)
+			return try + 0.5
 		end)
-		assert.are.equal(1, guarded)
-		assert.are.same(plain, order(data.nodes))
-		assert.is_nil(getmetatable(data.nodes))
+		assert.is_truthy(number, "no number key moved a node")
+		-- And a string key like upstream's, when one moves a node with this process's seed. All of 300 seeds tried had
+		-- one, but some only after 1400 keys and nothing promises it, so without one only the number is checked below.
+		local name = firstMoving(function(try)
+			return string.char(97 + try % 26, 97 + math.floor(try / 26) % 26, 97 + math.floor(try / 676) % 26)..try
+		end)
+		-- Loaded the way the engine loads trees, the same keys move nothing
+		for _, key in ipairs({ number, name }) do
+			local data, guarded = Engine.Tree.LoadGuarded(function()
+				local loaded = loadstring(source)()
+				loaded.nodes[key] = nil
+				return loaded
+			end)
+			assert.are.equal(1, guarded)
+			assert.are.same(plain, order(data.nodes))
+			assert.is_nil(getmetatable(data.nodes))
+		end
 	end)
 
 	it("draws the connections PoB draws, each once", function()

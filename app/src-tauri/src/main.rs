@@ -11,6 +11,7 @@ mod build_files;
 mod builds;
 mod character;
 mod gameart;
+mod idle;
 mod popout;
 mod session;
 
@@ -200,8 +201,17 @@ fn main() {
                 })
                 .build()?;
 
-            // PoB takes a few seconds to load in every engine; the window opens meanwhile
+            // PoB takes a few seconds to load in the first engine; the window opens meanwhile. The other
+            // engines start later, when node power or gem power need them, and the window hears of that too
             let handle = app.handle().clone();
+            {
+                let handle = handle.clone();
+                shared.on_status(move |status| {
+                    let _ = handle.emit(STATUS_EVENT, status);
+                });
+            }
+            let stopper = shared.clone();
+            std::thread::Builder::new().name("stop-idle-engines".to_string()).spawn(move || stopper.stop_idle_engines())?;
             std::thread::Builder::new().name("start-engines".to_string()).spawn(move || {
                 let status = shared.start_engines();
                 let _ = handle.emit(STATUS_EVENT, status);

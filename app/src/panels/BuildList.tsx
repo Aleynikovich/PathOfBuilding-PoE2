@@ -45,10 +45,14 @@ function EngineLine({ status }: { status: EngineStatus }) {
   if (status.state === "failed") {
     return <p className="engine bad" title={status.error ?? ""}>The engines didn't start: {status.error}</p>;
   }
+  if (status.growing) {
+    return <p className="engine"><span className="spinner" />Starting the engines for node power…</p>;
+  }
+  const more = status.capacity > status.engines ? `, ${status.capacity} for node power` : "";
   return (
     <p className="engine" title={status.pobRoot ?? ""}>
       <span className="dot" />
-      {status.engines} engines{status.pinned ? ", one per core" : ""} · PoB {status.pobVersion ?? "?"} · up in {format.seconds(status.bootMs)}
+      {status.engines} {status.engines === 1 ? "engine" : "engines"}{more}{status.pinned ? ", one per core" : ""} · PoB {status.pobVersion ?? "?"} · up in {format.seconds(status.bootMs)}
     </p>
   );
 }
