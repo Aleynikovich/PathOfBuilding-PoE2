@@ -5,7 +5,8 @@
 -- work out a share of the passive tree at the same time.
 --
 -- The calculation itself is upstream's CalcsTab:PowerBuilder, unchanged: a slice only hides the other nodes from
--- it. The numbers are therefore PoB's own. spec/System/TestEngineNodePower_spec.lua checks that.
+-- it. PowerBuilder only queues the whole-path calculations (upstream shows them lazily in the power report), so
+-- each slice also runs upstream's CalcsTab:PathPowerBuilder to the end. The numbers are therefore PoB's own. spec/System/TestEngineNodePower_spec.lua checks that.
 --
 local m_max = math.max
 local t_insert = table.insert
@@ -118,6 +119,8 @@ function NodePower.RunSlice(build, ids, opts)
 
 	local savedStat, savedDepth, savedMax = calcsTab.powerStat, calcsTab.nodePowerMaxDepth, calcsTab.powerMax
 	local savedInit, savedCluster = calcsTab.powerBuilderInitialized, spec.tree.clusterNodeMap
+	local savedQueue = calcsTab.pathPowerQueue
+	calcsTab.pathPowerQueue = nil
 	calcsTab.powerStat = NodePower.FindStat(opts.stat)
 	calcsTab.nodePowerMaxDepth = opts.maxDepth
 	calcsTab.powerMax = nil
@@ -132,12 +135,20 @@ function NodePower.RunSlice(build, ids, opts)
 	while ok and coroutine.status(builder) ~= "dead" do
 		ok, err = coroutine.resume(builder, calcsTab)
 	end
+	-- The queued path calculations only read the queue, not the tree, so they can run after PowerBuilder
+	if ok and calcsTab.pathPowerQueue then
+		builder = coroutine.create(calcsTab.PathPowerBuilder)
+		while ok and coroutine.status(builder) ~= "dead" do
+			ok, err = coroutine.resume(builder, calcsTab)
+		end
+	end
 	local powerMax = calcsTab.powerMax
 
 	spec.nodes = allNodes
 	spec.tree.clusterNodeMap = savedCluster
 	calcsTab.powerStat, calcsTab.nodePowerMaxDepth, calcsTab.powerMax = savedStat, savedDepth, savedMax
 	calcsTab.powerBuilderInitialized = savedInit
+	calcsTab.pathPowerQueue = savedQueue
 	if not ok then
 		error(err, 0)
 	end

@@ -620,6 +620,9 @@ holding Shift will put it in the second.]])
 		self.displayItem:UpdateRunes()
 		self.displayItem:BuildAndParseRaw()
 		self:UpdateRuneControls()
+		if self.displayItem.crafted then
+			self:UpdateAffixControls()
+		end
 		self:UpdateDisplayItemTooltip()
 	end)
 	self.controls.displayItemSocketRuneEdit.shown = self.controls.displayItemSocketRune
@@ -734,7 +737,7 @@ holding Shift will put it in the second.]])
 			self:UpdateDisplayItemTooltip()
 		end)
 	self.controls.displayItemCatalyst.shown = function()
-		return self.displayItem and (self.displayItem.crafted or self.displayItem.hasModTags) and (self.displayItem.base.type == "Amulet" or self.displayItem.base.type == "Ring" or self.displayItem.base.type == "Jewel")
+		return self.displayItem and (self.displayItem.crafted or self.displayItem.hasModTags) and (self.displayItem.canHaveCatalyst or self.displayItem.base.type == "Amulet" or self.displayItem.base.type == "Ring" or self.displayItem.base.type == "Jewel")
 	end
 	self.controls.displayItemCatalystQualityEdit = new("EditControl"):EditControl({ "LEFT", self.controls.displayItemCatalyst, "RIGHT" }, { 2, 0, 60, 20 }, nil, nil, "%D", 2, function(buf)
 		self.displayItem.catalystQuality = tonumber(buf)
@@ -803,7 +806,7 @@ holding Shift will put it in the second.]])
 		end
 		drop.tooltipFunc = function(tooltip, mode, index, value)
 			tooltip:Clear()
-			if value.lines and value.lines[1] ~= "None" then
+			if value and value.lines and value.lines[1] ~= "None" then
 				tooltip:AddLine(16, "^7" .. value.name)
 
 				if value.limit then
@@ -869,7 +872,7 @@ holding Shift will put it in the second.]])
 	self.controls.craftingSorting.shown = craftingSortingShown
 
 	-- Section: Affix Selection
-	local maxModCount = 9
+	local maxModCount = 12
 	self.controls.displayItemSectionAffix = new("Control"):Control({ "TOPLEFT", self.controls.displayItemSectionCraftingSort, "BOTTOMLEFT" }, { 0, 0, 0, function()
 		if not self.displayItem or not self.displayItem.crafted then
 			return 0
@@ -2699,18 +2702,20 @@ function ItemsTabClass:IsItemValidForSlot(item, slotName, itemSet, flagState)
 		local weapon1Sel = itemSet[slotName == "Weapon 2" and "Weapon 1" or "Weapon 1 Swap"].selItemId or 0
 		local weapon1Base = self.items[weapon1Sel] and self.items[weapon1Sel].base or "Unarmed"
 		-- Calcs tab isn't loaded yet when the items tab gets loaded, so assume we have Giant's Blood until proven wrong
-		local giantsBlood, instrumentsOfPower, lordOfTheWilds = true, true, true
+		local giantsBlood, instrumentsOfPower, lordOfTheWilds, arcaneArchery = true, true, true, true
 		if flagState then
 			giantsBlood = flagState.giantsBlood
 			instrumentsOfPower = flagState.instrumentsOfPower
 			lordOfTheWilds = flagState.lordOfTheWilds
+			arcaneArchery = flagState.arcaneArchery
 		elseif self.build.calcsTab and self.build.calcsTab.mainEnv then
 			giantsBlood = self.build.calcsTab.mainEnv.modDB:Flag(nil, "GiantsBlood")
 			instrumentsOfPower = self.build.calcsTab.mainEnv.modDB:Flag(nil, "InstrumentsOfPower")
 			lordOfTheWilds = self.build.calcsTab.mainEnv.modDB:Flag(nil, "LordOfTheWilds")
+			arcaneArchery = self.build.calcsTab.mainEnv.modDB:Flag(nil, "ArcaneArchery")
 		end
 		if weapon1Base.type == "Bow" then
-			return item.type == "Quiver"
+			return item.type == "Quiver" or (arcaneArchery and item.type == "Wand")
 		elseif weapon1Base.type == "Talisman" and lordOfTheWilds then
 			return item.type == "Sceptre" and item.rarity ~= "UNIQUE" and item.rarity ~= "RELIC"
 		elseif weapon1Base.type == "Staff" and instrumentsOfPower then
