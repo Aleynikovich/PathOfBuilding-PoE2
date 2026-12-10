@@ -15,8 +15,17 @@ It holds three pieces:
 
 What it does today:
 
-- **Opens builds** from the folders PoB saves to, from a build file anywhere, or from a pasted build code.
-  The build the tests use is always listed as "Sample build".
+- **Manages builds as PoB's build list does.** The Builds button opens the builds in the folders PoB saves to,
+  drawn like the game's character select: each build with its class art, level and class. New, New Folder,
+  Copy, Rename and Delete; sorting by name, class, last edited or level; a search that also takes PoB's
+  `class:` filter and looks in the folders inside; folders, with the path ("Builds ▸ League") to go back up.
+  A build or folder moves by dragging it onto a folder or onto the path, or with `Ctrl+X` and `Ctrl+V`. Files
+  and folders are named and placed as PoB's own window does it, so each window sees what the other made.
+  Delete asks first and sends to the recycle bin. Builds also open from a build file anywhere or from a pasted
+  build code. The build the tests use is always listed as "Sample build".
+- **Sets the class, ascendancy and level** of the open build, in the top bar, as PoB's top bar does: a class
+  change that would cut the tree off asks whether to reset the tree or connect a path to the new start, as PoB
+  asks. A new build (New) is PoB's empty build, at level 1 without an ascendancy.
 - **Keeps the build's numbers in view.** The Stats pane is PoB's sidebar of stats, with the main skill above
   it and, for DPS, life, energy shield, mana and effective HP, the change against the build as it was opened.
 - **Shows the parts of the build side by side.** The window is a workspace of seven panes: Stats, Gear, Tree,
@@ -65,9 +74,9 @@ What it does today:
 - **Edits the tree**: click a node to allocate it with the path to it, click an allocated node to remove it and
   what only it connects. Str/Dex/Int above the tree sets what the "+5 to any Attribute" nodes on a new path
   become.
-- **One undo history.** Tree edits, gem edits and configuration changes share one history: Undo (`Ctrl+Z`) and
-  redo (`Ctrl+Y` or `Ctrl+Shift+Z`) step through them in the order they were made. Reset goes back to the build
-  as opened.
+- **One undo history.** Tree edits, gem edits, configuration changes and the class, ascendancy and level share
+  one history: Undo (`Ctrl+Z`) and redo (`Ctrl+Y` or `Ctrl+Shift+Z`) step through them in the order they were
+  made. Reset goes back to the build as opened.
 - **Gear**: the build's equipment as the game's inventory. The paper doll shows both weapon sets (the one PoB's
   calculation uses is marked), each item's art at its own size on a slot tinted by its rarity, rune sockets,
   the flasks and charms (a charm beyond the slots the belt gives is shown locked) and the tree's jewel sockets.
@@ -90,7 +99,11 @@ What it does today:
 - **Config**: the options of PoB's Configuration tab that apply to the build (the enemy, charges, conditions,
   quest rewards), shown by PoB's own rules, with a filter and a switch that shows only the options that were
   changed. Changing one recalculates the build; a gold mark shows what differs from PoB's default.
-- **Saves the result** ("Save as...") as a normal build file that PoB opens.
+- **Saves the result** as a normal build file that PoB opens. Save (`Ctrl+S`) writes the open build to its
+  file; a build without one (new, imported, the sample) asks for a name and a folder, as PoB's Save does.
+  "Save as..." writes it anywhere. A `*` after the name means changes not saved yet. Before such a build is
+  replaced (opening another, New, importing) the window asks whether to save it, as PoB does. Renaming or
+  moving the open build's file keeps it open under the new name; deleting it keeps it open with no file.
 
 While node power is on, the whole tree is ranked again after every change. On the PC below that takes about
 0.75 s for the combined view and 1.7 to 2.4 s for a single stat with per-point values, with 8 engines.
@@ -124,18 +137,22 @@ PoB keeps them.
 - `src-tauri/` (Rust) is the program. `main.rs` holds the commands the window can send; `session.rs` owns the
   engine pool and the open build, and lets one request at the engines at a time (a node preview goes to
   one engine and changes nothing); `builds.rs` finds builds,
-  unpacks build codes and writes build files; `art.rs` reads the tree's artwork from `src/TreeData/` and
+  unpacks build codes and writes build files; `build_files.rs` makes, copies, renames, moves and deletes
+  builds and folders, only inside the builds folders, with PoB's naming rules, and deletes through the
+  recycle bin (the `trash` crate); `character.rs` starts new builds and sets class, ascendancy and level;
+  `art.rs` reads the tree's artwork from `src/TreeData/` and
   unpacks it; `gameart.rs` serves the game's pictures and fonts (see below); `popout.rs` makes the pop-out
   windows (see below).
 - `src/` (TypeScript, React) is the window. `tree/renderer.ts` draws the tree with WebGL and handles the
   pointer; `tree/art.ts` puts PoB's texture files on the graphics card as they are (they are compressed
   textures already); `tree/model.ts` ranks the nodes; `panels/` is everything around the tree, one file for
   each pane, with the larger ones also having a folder (`GearPane.tsx` with `panels/gear/`, `SkillsView.tsx`
-  with `panels/skills/`, `GemPicker.tsx` with `panels/gempicker/`); `text/PobText.tsx` colours text that
+  with `panels/skills/`, `GemPicker.tsx` with `panels/gempicker/`, the Builds list and the class, ascendancy
+  and level controls in `panels/buildmanager/`); `text/PobText.tsx` colours text that
   carries PoB's colour codes. `gameart/` is the provider every pane gets pictures from: it asks the program
   for the art once the engines are ready, injects one style per window (the Fontin fonts and the interface
   pictures as CSS variables), and switches every pane to its text look when there is no game. `look/` holds
-  the look's stylesheets: shared, gear, skills and picker.
+  the look's stylesheets: shared, gear, skills, picker and builds.
 - The workspace is [dockview](https://dockview.dev) (`dockview-react`, pinned to one exact version), themed
   with our own CSS in `panels/dock.css`. `panels/layout.ts` holds the table of first arrangements by width
   and the saved arrangement (local storage, `pob.layout.v1`); `panels/Workspace.tsx` hosts the dock, the box
@@ -165,11 +182,12 @@ PoB keeps them.
   `tree.alloc`, `tree.dealloc`, and `tree.preview` (what allocating or removing one node would change, for the
   tooltip). `src/Ext/Engine/Sheet.lua`: `sheet` (skills, items, the inventory, configuration, calcs),
   `skills.main`, `config.set`. `src/Ext/Engine/Gems.lua`: `gems.catalog`, `gems.candidates`, `gems.run`,
-  `gems.tooltip` and the gem edits `skills.setGem`, `skills.gem` and `skills.removeGem`. `undo` and `redo` go
-  through one journal of the edits to the tree, the gems and the configuration
-  (`src/Ext/Engine/Journal.lua`). And `save`. A change goes to every engine, so they keep holding the same
-  build and nothing is loaded again; after each change the window takes the summary, the tree state and the
-  sheet again. The list at the top of `src/Ext/Engine/Engine.lua` is the reference.
+  `gems.tooltip` and the gem edits `skills.setGem`, `skills.gem` and `skills.removeGem`.
+  `src/Ext/Engine/BuildInfo.lua`: `build.new`, `build.classes`, `build.class`, `build.ascendancy` and
+  `build.level`. `undo` and `redo` go through one journal of the edits to the tree, the gems, the
+  configuration and the level (`src/Ext/Engine/Journal.lua`). And `save`. A change goes to every engine, so
+  they keep holding the same build and nothing is loaded again; after each change the window takes the
+  summary, the tree state and the sheet again. The list at the top of `src/Ext/Engine/Engine.lua` is the reference.
 - The look follows the game's own screens: its frames, fonts and pictures where there is a game to read them
   from, and near-black neutral surfaces, hairlines and dense text elsewhere. The colour comes from the game:
   its artwork in the tree and in the panes, PoB's own colours for stats, gems and item text.
@@ -256,8 +274,8 @@ Lua side (`src/Ext/Engine/`, runs inside each engine):
   tells PoB the real size of each image, which PoB's layout of the tree's connections depends on.
 - `Engine.lua` answers JSON requests: `load` a build's XML, `summary`, `save`, `power.plan`, `power.run`,
   `power.stats`, `tree`, the tree edits and `tree.preview`, `sheet` and its edits (`skills.main`,
-  `config.set`, the gem edits), `undo` and `redo`, the `gems.` requests, the `gameart.` requests, `gc`. The
-  list is at the top of the file.
+  `config.set`, the gem edits), `undo` and `redo`, the `gems.` requests, the `build.` requests, the `gameart.`
+  requests, `gc`. The list is at the top of the file.
 - `Tree.lua` gives the passive tree as plain data, with the artwork PoB draws each part with and where, and
   makes the edits, with upstream's `PassiveSpec` doing the allocating, so the rules are PoB's. It also works
   out what a node would change, from PoB's own node tooltip, without touching the build. And it makes every
@@ -270,7 +288,11 @@ Lua side (`src/Ext/Engine/`, runs inside each engine):
 - `Gems.lua` lists every gem PoB knows and ranks the gems a socket could take: it puts each in the socket the
   way PoB's gem list does, reads the build's number, and takes it out again. It also edits the gems with the
   rules of PoB's gem boxes.
-- `Journal.lua` is the one undo history of tree, gem and configuration edits.
+- `BuildInfo.lua` starts a new build the way PoB's New does and sets the class, ascendancy and level with
+  PoB's own calls, the ones its top bar makes. The class and ascendancy are undone with the tree (PoB keeps
+  them in the tree's history); the level gets a history of its own in the journal.
+- `Journal.lua` is the one undo history of tree, gem, configuration and level edits. Another file can add a
+  part to it (`Journal.AddPart`).
 - `GameArt.lua` turns the game's data tables into the art map: the picture and size of each base, unique and
   rune, the Gemcutting tabs, and the supports' icons.
 - `NodePower.lua` splits node power into slices. It runs upstream's `CalcsTab:PowerBuilder` unchanged and
@@ -314,8 +336,12 @@ changed file is an error, never a crash.
 - `spec/System/TestEngineGems_spec.lua` (same): the rankings equal PoB's own gem list, a gem put in gives the
   number promised, gem edits do what PoB's gem boxes do, and undo and redo work across tree, gems and
   configuration.
+- `spec/System/TestEngineBuildInfo_spec.lua` (same): a new build is PoB's new build, and setting the class,
+  ascendancy and level does what PoB's top bar does, with undo and redo.
 - `cargo test --release` in `app/` (Windows; CI runs it, `.github/workflows/slop-app.yml`): three engine
-  processes give the numbers of one engine, over real pipes, also after an edit; build codes, build files and the build list; which
+  processes give the numbers of one engine, over real pipes, also after an edit; build codes, build files and
+  the build list; making, copying, renaming, moving and deleting builds and folders, in a temporary folder
+  (the test empties what it put in the recycle bin); which
   addresses may open a pop-out window, and the bookkeeping that keeps a closing pop-out from hanging the app;
   the `pob-gameart` crate (finding the install, the index, bundles, pictures, the cache) and the `gameart`
   address scheme.
@@ -325,11 +351,12 @@ changed file is an error, never a crash.
 
 - Items can be looked at but not changed or crafted. Gems can be put in, replaced and taken out, but their
   level, quality and enabling can't be edited from the window yet. Not there yet: the breakdown behind each
-  number in the Calcs pane, notes, custom modifiers, importing a character from the game, weapon set passives,
-  changing class or ascendancy, and a build's other tree specs. The build is calculated with them as saved.
+  number in the Calcs pane, notes, custom modifiers, importing a character from the game, weapon set passives
+  and a build's other tree specs. The build is calculated with them as saved.
 - The pictures need Path of Exile 2 installed on the same PC. The standalone (non-Steam) client's files, which
   are in one `Content.ggpk`, can't be read yet; without the game the panes show text.
 - Windows is the only platform the window has been run on.
+- Closing the window doesn't ask about unsaved changes yet.
 - A node power run can't be stopped. An edit made while one is running waits for it to finish.
 - Node power and the gem picker's rankings are split across engines. Item comparisons are not.
 - Pinning is Windows only. LuaJIT and `lua-utf8` are built into the program on every platform, so nothing has
