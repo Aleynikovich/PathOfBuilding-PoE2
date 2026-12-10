@@ -59,7 +59,11 @@
 span.sock-active, span.sock { cursor: default; }
 
 /* The skill gem's own socket: a ring by state (gold for the main skill) around the gem's colour stone.
-   The gem's attribute is a class: a-str, a-dex, a-none (int is the default); from-item for a skill an item grants. */
+   The gem's attribute is a class: a-str, a-dex, a-none (int is the default); from-item for a skill an item grants.
+   The ring and the stone are both 76x76 pictures with the ring's 68x68 drawing in their top left corner, so
+   the ring fills the 40px socket (68/76 = 89.4%, drawn at 111.8%) and the stone goes on at the same size and
+   corner: the game stacks them like that. The item's skill picture (88x88, its 68px disc from 5 to 73) is
+   drawn at 112% and moved so the disc's middle (39px of 88) lands on the socket's middle. */
 .sock-active {
   --stone: var(--ui-stone-int);
   width: 40px;
@@ -68,17 +72,17 @@ span.sock-active, span.sock { cursor: default; }
   border: 0;
   border-radius: 50%;
   background:
-    var(--stone) 50% 40% / 96% 96% no-repeat,
+    var(--stone) 0 0 / 111.8% 111.8% no-repeat,
     var(--ring) 0 0 / 111.8% 111.8% no-repeat;
   cursor: pointer;
 }
 .sock-active.a-str { --stone: var(--ui-stone-str); }
 .sock-active.a-dex { --stone: var(--ui-stone-dex); }
 .sock-active.a-none { --stone: var(--ui-stone-white); }
-.sock-active.from-item { background: var(--ui-item-skill) 50% 50% / 112% 112% no-repeat, var(--ring) 0 0 / 111.8% 111.8% no-repeat; }
+.sock-active.from-item { background: var(--ui-item-skill) -3% -3% / 112% 112% no-repeat, var(--ring) 0 0 / 111.8% 111.8% no-repeat; }
 /* A group without a skill gem: the ring alone, with a "+" */
 .sock-active.is-empty { position: relative; background: var(--ring) 0 0 / 111.8% 111.8% no-repeat, #0b0b0c; }
-.sock-active.is-empty::after { content: "+"; position: absolute; inset: 0; display: grid; place-content: center; color: var(--faint); font: 22px/1 var(--serif); }
+.sock-active.is-empty::after { content: ""; position: absolute; inset: 0; color: var(--faint); background: linear-gradient(currentColor, currentColor) 50% 50% / 8px 2px no-repeat, linear-gradient(currentColor, currentColor) 50% 50% / 2px 8px no-repeat; }
 button.sock-active.is-empty:hover::after { color: var(--gold-bright); }
 .sock-active.is-off { filter: grayscale(1) brightness(.5); }
 .noart .sock-active { border: 2px solid var(--a-int); background: #0b0b0c; }
@@ -117,7 +121,9 @@ button.sock-active.is-empty:hover::after { color: var(--gold-bright); }
 .sock.a-dex { --ring-b: var(--ui-sup-dex); --ring-t: var(--ui-sup-dex-top); }
 .sock.a-none { --ring-b: var(--ui-sup-white); --ring-t: var(--ui-sup-white-top); }
 .sock.is-empty::before { background: var(--ui-sup-empty) 0 0 / 120% 120% no-repeat; opacity: .8; }
-.sock.is-empty::after { content: "+"; position: absolute; inset: 0; display: grid; place-content: center; color: var(--faint); font: 20px/1 var(--serif); }
+/* The empty ring's picture (92x92, drawn at 120%) has its ring about 1.9px right of and 1.3px below the socket's middle:
+   the "+" is drawn as two bars (a font's "+" is not centred in its box) on the ring's middle, not the socket's. */
+.sock.is-empty::after { content: ""; position: absolute; inset: 0; color: var(--faint); background: linear-gradient(currentColor, currentColor) calc(50% + 1.9px) calc(50% + 1.3px) / 7px 2px no-repeat, linear-gradient(currentColor, currentColor) calc(50% + 1.9px) calc(50% + 1.3px) / 2px 7px no-repeat; }
 .sock.is-empty:hover::before, .sock.is-empty.is-hover::before { opacity: 1; }
 .sock.is-empty:hover::after, .sock.is-empty.is-hover::after { color: var(--gold-bright); }
 .sock.is-off::before { filter: grayscale(1) brightness(.45); }
