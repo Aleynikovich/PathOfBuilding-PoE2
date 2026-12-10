@@ -16,7 +16,11 @@ It holds three pieces:
 What it does today:
 
 - **Opens builds** from the folders PoB saves to, from a build file anywhere, or from a pasted build code.
-  The build the tests use is always listed as "Sample build".
+  A link pasted there works too: a link to any site PoB's Import tab knows (pobb.in, pob.codes, poe.ninja,
+  Maxroll's Path of Building links, poe2db, Pastebin, Rentry), or a page that links to one build on such a site
+  or shows its code, such as a Maxroll build guide with a "Path of Building" button. The build is downloaded
+  only then. Mobalytics pages and Maxroll's planner hold no Path of Building code, and the window says so and
+  what to paste instead. The build the tests use is always listed as "Sample build".
 - **Keeps the build's numbers in view.** The Stats pane is PoB's sidebar of stats, with the main skill above
   it and, for DPS, life, energy shield, mana and effective HP, the change against the build as it was opened.
 - **Shows the parts of the build side by side.** The window is a workspace of seven panes: Stats, Gear, Tree,
@@ -150,7 +154,8 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
 - `src-tauri/` (Rust) is the program. `main.rs` holds the commands the window can send; `session.rs` owns the
   engine pool and the open build, starts and stops the other engines (`idle.rs` is the timer) and lets one request at the engines at a time (a node preview goes to
   one engine and changes nothing); `builds.rs` finds builds,
-  unpacks build codes and writes build files; `art.rs` reads the tree's artwork from `src/TreeData/` and
+  unpacks build codes and writes build files; `links.rs` downloads the build behind a pasted link (which sites
+  and addresses is PoB's own list, asked of the engine); `art.rs` reads the tree's artwork from `src/TreeData/` and
   unpacks it; `gameart.rs` serves the game's pictures and fonts (see below); `popout.rs` makes the pop-out
   windows (see below).
 - `src/` (TypeScript, React) is the window. `tree/renderer.ts` draws the tree with WebGL and handles the
@@ -202,7 +207,9 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   through one journal of the edits to the tree, the gems and the configuration
   (`src/Ext/Engine/Journal.lua`). And `save`. A change goes to every engine that runs, so they keep holding the
   same build and nothing is loaded again; after each change the window takes the summary, the tree state and the
-  sheet again. The list at the top of `src/Ext/Engine/Engine.lua` is the reference.
+  sheet again. `src/Ext/Engine/Links.lua`: `links.match` (which links PoB's Import tab knows, and where each
+  one's code downloads from; the program does the downloading). The list at the top of
+  `src/Ext/Engine/Engine.lua` is the reference.
 - The look follows the game's own screens: its frames, fonts and pictures where there is a game to read them
   from, and near-black neutral surfaces, hairlines and dense text elsewhere. The colour comes from the game:
   its artwork in the tree and in the panes, PoB's own colours for stats, gems and item text.
@@ -526,9 +533,13 @@ changed file is an error, never a crash.
 - `spec/System/TestEngineGems_spec.lua` (same): the rankings equal PoB's own gem list, a gem put in gives the
   number promised, gem edits do what PoB's gem boxes do, and undo and redo work across tree, gems and
   configuration.
+- `spec/System/TestEngineLinks_spec.lua` (same): for a link to each site PoB's Import tab knows, the address is
+  the one PoB itself downloads, and links it doesn't know aren't matched.
 - `cargo test --release` in `app/` (Windows; CI runs it, `.github/workflows/slop-app.yml`): three engine
   processes give the numbers of one engine, over real pipes, also after an edit; engines started later give
-  the numbers of one engine too, after edits, undo and redo, and after stopping and starting again; build codes, build files and the build list; which
+  the numbers of one engine too, after edits, undo and redo, and after stopping and starting again; build codes, build files and the build list; pasted
+  links, without the network (which text is a link, the pages turned away, a guide page leading to its one build,
+  and the error for each way a download fails); which
   addresses may open a pop-out window, and the bookkeeping that keeps a closing pop-out from hanging the app;
   the `pob-gameart` crate (finding the install, the index, bundles, pictures, the cache) and the `gameart`
   address scheme.
