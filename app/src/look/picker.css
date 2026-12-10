@@ -51,12 +51,14 @@
 
 .gc-title {
   display: grid;
-  grid-template-columns: 72px 1fr 72px;
+  /* The game's pieces: ends 144x72, middle 124x72, each with art 64 high and 8-11 px of empty margin at its right
+     and bottom. The art is drawn 40 high (scale 0.625, pictures 112.5% of the bar), so an end is 83 px wide. */
+  grid-template-columns: 83px 1fr 83px;
   height: 40px;
   background: #16140f;
 }
-.gc-title::before { content: ""; background: var(--ui-title-l) 0 0 / 100% 100% no-repeat; }
-.gc-title::after { content: ""; background: var(--ui-title-r) 0 0 / 100% 100% no-repeat; }
+.gc-title::before { content: ""; background: var(--ui-title-l) calc(100% + 7px) 0 / auto 112.5% no-repeat; }
+.gc-title::after { content: ""; background: var(--ui-title-r) 0 0 / auto 112.5% no-repeat; }
 .gc-title-m {
   position: relative;
   display: flex;
@@ -64,27 +66,33 @@
   justify-content: center;
   gap: 14px;
   min-width: 0;
-  background: var(--ui-title-m) 0 0 / 62px 100% repeat-x;
+  /* One stretched piece, not a tile: its two edges differ, so repeating it shows a seam every 69 px. */
+  background: var(--ui-title-m) 0 0 / 106.9% 112.5% no-repeat;
 }
 .gc-title h1 { margin: 0; color: #e6d7b0; font: 19px/1 var(--title); letter-spacing: .06em; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .gc-title .for { min-width: 0; overflow: hidden; color: var(--dim); font: 13px var(--serif); white-space: nowrap; text-overflow: ellipsis; }
 .gc-title .for b { color: var(--text); font-weight: 400; }
 .gc-close {
   position: absolute;
-  right: -56px;
-  top: 8px;
+  right: -54px;
+  top: 6px;
   display: grid;
   place-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
-  background: none;
-  color: var(--dim);
+  /* The game's red cross; the drawn one below shows only without the art. */
+  background: var(--ui-cross) center / contain no-repeat;
+  color: var(--text);
   cursor: pointer;
   z-index: 2;
 }
-.gc-close:hover { color: var(--gold-bright); }
+.gc-close svg { display: none; width: 16px; height: 16px; }
+.noart .gc-close { color: var(--dim); }
+.noart .gc-close svg { display: block; }
+.gc-close:hover { filter: brightness(1.35) drop-shadow(0 0 3px var(--gold-bright)); }
+.noart .gc-close:hover { color: var(--gold-bright); filter: none; }
 .noart .gc-title { border-bottom: 1px solid var(--line-strong); }
 
 .gc-main { display: grid; grid-template-columns: var(--tabs) minmax(0, 1fr); min-height: 0; }
@@ -370,8 +378,8 @@
   .gc-tab img { width: 26px; height: 26px; }
   .gc-tab.is-on { margin-right: 0; box-shadow: inset 0 -2px 0 var(--gold); }
   .gc-tabs-divider { width: 1px; height: auto; margin: 4px 3px; background: var(--line-strong); }
-  .gc-title { grid-template-columns: 44px 1fr 44px; }
-  .gc-close { right: -36px; }
+  .gc-title { grid-template-columns: 56px 1fr 56px; }
+  .gc-close { right: -42px; }
   .gc-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 10px; padding: 0 10px; }
   .gc-foot .count { display: none; }
   .gc-scroll { padding: 4px 8px 8px 6px; }
