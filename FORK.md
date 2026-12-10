@@ -100,7 +100,7 @@ Leave out the spec path to run the whole suite (slow), or loop over `spec/System
 ## Releases
 
 Push a tag `slop-vX.Y.Z` (never `vX.Y.Z`: those are upstream's). `slop-release.yml` builds
-`path-of-slop.exe`, puts it in a folder with `src/`, `runtime/` (without PoB's classic exe and updater),
+`path-of-slop.exe`, puts it in a folder with `src/`, `runtime/lua/` (PoB's pure-Lua modules; LuaJIT and lua-utf8 are inside the exe),
 `manifest.xml`, `LICENSE.md`, `THIRD-PARTY-NOTICES.txt` (from `app/tools/notices.py`) and `GPL-3.0.txt`,
 zips it and makes a draft release. It becomes public when the draft is published. Run the workflow by hand to
 get the zip as a workflow artifact instead.

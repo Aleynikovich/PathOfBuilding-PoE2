@@ -97,7 +97,9 @@ While node power is on, the whole tree is ranked again after every change. On th
 
 ### Running it
 
-Needs Rust (`winget install Rustlang.Rustup`), Node.js, and WebView2, which Windows 11 has.
+Needs Rust (`winget install Rustlang.Rustup`), Node.js, and WebView2, which Windows 11 has. LuaJIT and the
+`lua-utf8` module are compiled as part of the Rust build (`app/engine/build.rs`), which needs a C compiler:
+the MSVC build tools on Windows, `gcc` and `make` on Linux. Nothing else has to be installed.
 
 ```
 cd app
@@ -220,7 +222,7 @@ app\target\release\pob-engine.exe power <build.xml> --stat CombinedDPS
 
 ## Measured
 
-Ryzen 7 5800X (8 cores, 16 threads), 32 GB, Windows 11, PoB's own LuaJIT, 2026-12-09. Build: the level 61
+Ryzen 7 5800X (8 cores, 16 threads), 32 GB, Windows 11, PoB's own LuaJIT (before LuaJIT was built into the program), 2026-12-09. Build: the level 61
 Infernalist in `spec/System/fixtures/Engine/witch61.xml`, whole tree (3722 nodes with a power). Times are the
 median of repeated runs in a pool that is already running.
 
@@ -279,8 +281,11 @@ Lua side (`src/Ext/Engine/`, runs inside each engine):
 
 Rust side (`app/engine/`):
 
-- `lua.rs` loads LuaJIT at run time from PoB's own `runtime/lua51.dll`, so an engine is the same LuaJIT build
-  with the same native modules as PoB itself. Nothing is compiled or linked against Lua.
+- `lua.rs` calls LuaJIT 2.1, which `build.rs` compiles from the source in `vendor/luajit-2.1/` (commit `2460b3ff`,
+  the one PoB's own `lua51.dll` is built from) and links into the program statically, together with starwing/luautf8 (`vendor/luautf8/`, MIT), which each engine registers
+  as `lua-utf8` in `package.preload`. No `lua51.dll`, `lua-utf8.dll` or system LuaJIT is loaded. To move
+  to a newer LuaJIT, replace `vendor/luajit-2.1/` (`src/`, `dynasm/`, `COPYRIGHT`) and put the commit's timestamp
+  in `.relver`. LuaJIT after 2460b3ff skips only a `#!` first line, which breaks PoB's `#@` first lines.
 - `pool.rs` starts the engines, sends requests, and runs node power: one engine makes the plan, every engine
   works on its slice at the same time, the answers are merged. `edit` sends an edit to every engine and
   checks that they still agree; when they don't, the error names the engines, the first place the answers
@@ -327,8 +332,8 @@ changed file is an error, never a crash.
 - Windows is the only platform the window has been run on.
 - A node power run can't be stopped. An edit made while one is running waits for it to finish.
 - Node power and the gem picker's rankings are split across engines. Item comparisons are not.
-- Pinning, and using PoB's bundled LuaJIT, are Windows only. On Linux the engines use the system's LuaJIT
-  (or the library named in `POB_LUAJIT`) and need the `luautf8` module installed; that path is untested.
+- Pinning is Windows only. LuaJIT and `lua-utf8` are built into the program on every platform, so nothing has
+  to be installed; only the engine crate has been built and tested on Linux so far.
 - If upstream changes how PowerBuilder walks the tree, the slicing may stop matching. The spec catches
   that, and the nightly sync then leaves `main` alone and opens an issue.
 
