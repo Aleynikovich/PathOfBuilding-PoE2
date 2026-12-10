@@ -1,11 +1,11 @@
 name: Bug
-description: Something in Path of Slop (the window, node power, game art, live sync) doesn't work.
+description: Something in Path of Slop (the window, node power, game art, live sync, a wrong number) doesn't work.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        If Path of Building shows the same wrong number, report it to [Path of Building](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/issues) instead.
+        A wrong number is fixed here too, once it's shown to be wrong: fill in "What the game shows" below.
   - type: textarea
     id: what
     attributes:
@@ -13,6 +13,13 @@ body:
       description: And what you expected instead.
     validations:
       required: true
+  - type: textarea
+    id: game-number
+    attributes:
+      label: What the game shows
+      description: |
+        For a wrong number. The game's own number for the same thing (tooltip, character sheet) next to Path of Slop's, with a screenshot of each.
+        If the game shows no number for it, quote the skill or mod text and work out what it should give. Add the build code below.
   - type: textarea
     id: steps
     attributes:

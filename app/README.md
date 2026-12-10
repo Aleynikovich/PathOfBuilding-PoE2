@@ -36,6 +36,19 @@ What it does today:
   or hides each pane, and "Reset layout" goes back to the arrangement for the window's width. Until you
   change the arrangement it follows the window's width; after that it is saved, pop-outs included, and comes
   back when the app starts.
+- **Has layout tabs.** The top bar shows a tab for each layout: a named arrangement of the panes. A click
+  switches the whole window to it, in a moment and without touching the build, node power, undo or the
+  engines: only where the panes are changes. A layout keeps its own panes, box sizes, tabs, floating boxes
+  and pop-out windows. Switching closes the pop-outs of the layout you leave and opens those of the one you
+  enter. Two layouts come with the app. **Workspace** is the arrangement above, chosen by the window's width.
+  **PoB classic** is PoB's own window: Stats is a column on the left, and Tree, Skills, Gear, Calcs and
+  Config share one big box as tabs, in that order, with Best next nodes as a tab after them that starts
+  closed. Only the arrangement copies PoB; the look is still the game's. "+" at the end of the tabs adds a
+  layout copied from the one in use. A tab's menu (right click, or the dots on the tab in use; double click
+  renames) renames, duplicates, resets (back to the arrangement it came with) or deletes it. Deleting one of
+  the two that come with the app asks first, and the last layout can't be deleted. The Layout menu acts on the
+  layout in use. The layouts and the one in use are saved and come back when the app starts. An arrangement
+  saved before there were layouts becomes the Workspace layout.
 - **Shows the game's own pictures.** Item art, skill icons, gem art, the frames of the game's interface and
   its Fontin fonts are read at run time from your own Path of Exile 2 install, on the same PC. None of them is
   in this repository or shipped with the app. It needs the Steam version of the game (the standalone client
@@ -130,6 +143,19 @@ The window keeps its own data in `%LOCALAPPDATA%\io.github.aleynikovich.pathofsl
 preferences (in the web view's storage) and the cache of the game's pictures (`gameart\`). Builds stay where
 PoB keeps them.
 
+#### On Linux (in progress, issue #2)
+
+The window and the engines build and run on Ubuntu 24.04: a build opens, the tree draws, and node power gives the
+same numbers as on Windows. So far that has been checked in a container without a GPU, not on a desktop. Besides
+Rust, it needs:
+
+- Node.js 22 or newer, from nodejs.org or nvm. Ubuntu's own package (Node 18) is too old for Vite.
+- Tauri's system packages: `sudo apt install build-essential pkg-config curl file libwebkit2gtk-4.1-dev
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`.
+
+LuaJIT and `lua-utf8` need no installing: they are built into the program (see above). Then `npm install` and
+`npm run app` as above.
+
 ### How it is built
 
 - `src-tauri/` (Rust) is the program. `main.rs` holds the commands the window can send; `session.rs` owns the
@@ -149,8 +175,11 @@ PoB keeps them.
   the look's stylesheets: shared, gear, skills and picker.
 - The workspace is [dockview](https://dockview.dev) (`dockview-react`, pinned to one exact version), themed
   with our own CSS in `panels/dock.css`. `panels/layout.ts` holds the table of first arrangements by width
-  and the saved arrangement (local storage, `pob.layout.v1`); `panels/Workspace.tsx` hosts the dock, the box
-  headers and the pop-outs. The panes keep running in the main page: a pop-out window is
+  and PoB classic's columns; `panels/layouts.ts` holds the set of layouts, the one in use and what is saved of
+  each (local storage, `pob.layouts.v1`; the older `pob.layout.v1` is read once and becomes the Workspace
+  layout); `panels/LayoutTabs.tsx` is the tabs in the top bar; `panels/Workspace.tsx` hosts the dock, the box
+  headers and the pop-outs, and switches layouts (the dock's `toJSON` saved into the layout left, `fromJSON` of
+  the one entered; the pop-out windows close and open one after the other, as for any change of arrangement). The panes keep running in the main page: a pop-out window is
   `public/popout.html`, an empty page the main page draws into, so the tree keeps its renderer and its
   artwork on the graphics card when it moves to another window.
 - Pop-out windows: Tauri only lets a page open a window when the main window is built in code with a handler
@@ -170,7 +199,10 @@ PoB keeps them.
   `src/Export/spec.lua` (`src/Ext/Engine/GameArt.lua`, request `gameart.map`). On one install that gave 3090
   bases, 441 uniques, 305 runes, 12 tabs, 684 of PoB's 966 gems on a tab and 545 of 567 supports with a socket
   icon; the 22 supports without are ones the game gives no icon. The map is cached with the pictures. A
-  table that doesn't match its layout is refused, not guessed at.
+  table that doesn't match its layout is refused, not guessed at. On the page, a picture (`GameImg`) is loaded
+  when it is drawn and decoded when painted, not lazily and not off to the side, so a grid doesn't fill in
+  while it scrolls; a picture a pane only needs on hover (the gem picker's glow) is loaded when the pane opens
+  (`gameart/preload.ts`). Nothing is loaded at start, and nothing while the window is idle.
 - Everything shown comes from the engines, which got requests for it. `src/Ext/Engine/Tree.lua`: `tree` (every
   node with position, text and artwork, the connections, what is allocated, how to reach the rest),
   `tree.alloc`, `tree.dealloc`, and `tree.preview` (what allocating or removing one node would change, for the
@@ -424,14 +456,15 @@ changed file is an error, never a crash.
   changing class or ascendancy, and a build's other tree specs. The build is calculated with them as saved.
 - The pictures need Path of Exile 2 installed on the same PC. The standalone (non-Steam) client's files, which
   are in one `Content.ggpk`, can't be read yet; without the game the panes show text.
-- Windows is the only platform the window has been run on.
+- Windows is the only platform the window has been used on. On Linux it builds, opens a build and draws the tree
+  (Ubuntu 24.04, in a container without a GPU); the rest is issue #2, macOS is issue #4.
 - A node power run can't be stopped. An edit made while one is running waits for it to finish.
 - Node power and the gem picker's rankings are split across engines. Item comparisons are not.
 - Uptimes are averaged over the options as they are set, one value per uptime per state, taken to hold
   independently. Node power and gem rankings don't use them, and nor does the DPS beside each skill in the Skills
   pane. An option picked from a list can't have one yet. Saving the build in PoB's classic window drops them.
 - Pinning is Windows only. LuaJIT and `lua-utf8` are built into the program on every platform, so nothing has
-  to be installed; only the engine crate has been built and tested on Linux so far.
+  to be installed.
 - If upstream changes how PowerBuilder walks the tree, the slicing may stop matching. The spec catches
   that, and the nightly sync then leaves `main` alone and opens an issue.
 
