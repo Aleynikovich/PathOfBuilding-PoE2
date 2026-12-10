@@ -82,11 +82,11 @@ def crates() -> list[str]:
             if any(kind["kind"] is None for kind in dep["dep_kinds"]):
                 todo.append(dep["pkg"])
     # Native code built into the program by the engine crate's build script (app/engine/build.rs), which the
-    # normal-dependency walk above doesn't reach: LuaJIT (its source is carried by the luajit-src crate) and luautf8
-    luajit = next(p for p in meta["packages"] if p["name"] == "luajit-src")
+    # normal-dependency walk above doesn't reach: LuaJIT and luautf8, both vendored in app/engine/vendor/
+    vendor = APP / "engine" / "vendor"
     native = [
-        entry("LuaJIT 2.1 (luajit-src", luajit["version"].split("+")[0] + ")", "MIT", "https://luajit.org", pathlib.Path(luajit["manifest_path"]).parent / "luajit2"),
-        entry("luautf8", "vendored from starwing/luautf8", "MIT", "https://github.com/starwing/luautf8", APP / "engine" / "vendor" / "luautf8"),
+        entry("LuaJIT", "2.1 at commit 2460b3ff (vendored)", "MIT", "https://luajit.org", vendor / "luajit"),
+        entry("luautf8", "vendored from starwing/luautf8", "MIT", "https://github.com/starwing/luautf8", vendor / "luautf8"),
     ]
     shipped = sorted((packages[i] for i in seen if packages[i]["source"] is not None), key=lambda p: (p["name"], p["version"]))
     return native + [
