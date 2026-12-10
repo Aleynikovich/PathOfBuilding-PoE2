@@ -408,7 +408,7 @@ impl GameArt {
                 Ok(maps) => {
                     let written = serde_json::to_vec(&maps.to_json()).map_err(|e| e.to_string()).and_then(|bytes| write_whole(&file, &bytes).map_err(|e| e.to_string()));
                     if let Err(error) = written {
-                        eprintln!("pob-app: the art map couldn't be cached: {error}");
+                        eprintln!("path-of-slop: the art map couldn't be cached: {error}");
                     }
                     remove_other_maps(library.folder(), &file);
                     maps
@@ -426,7 +426,7 @@ impl GameArt {
         let looking = library.clone();
         let _ = std::thread::Builder::new().name("gameart-lookup".to_string()).spawn(move || {
             if let Err(error) = looking.resolve(&arts) {
-                eprintln!("pob-app: the game's pictures couldn't be looked up: {error}");
+                eprintln!("path-of-slop: the game's pictures couldn't be looked up: {error}");
             }
         });
         let answer = Answer::new(Some(&key), None, maps);
@@ -455,7 +455,7 @@ fn make_maps(library: &Library, ask: &dyn Fn(&Value) -> Result<Value, EngineErro
     }
     let tables = library.extract_tables(&names).map_err(|e| EngineError::Failed(format!("the game's tables couldn't be read: {e}")))?;
     if !tables.missing.is_empty() {
-        eprintln!("pob-app: the game has no table {}", tables.missing.join(", "));
+        eprintln!("path-of-slop: the game has no table {}", tables.missing.join(", "));
     }
     let made = ask(&json!({ "cmd": "gameart.map", "dir": tables.dir.to_string_lossy() })).and_then(|answer| Maps::check(&answer["map"]).map(|maps| (maps, answer)).map_err(EngineError::Failed));
     let (maps, answer) = match made {
@@ -471,7 +471,7 @@ fn make_maps(library: &Library, ask: &dyn Fn(&Value) -> Result<Value, EngineErro
     };
     let problems: Vec<String> = answer["map"]["problems"].as_array().map(|problems| problems.iter().take(5).map(|problem| problem.to_string()).collect()).unwrap_or_default();
     eprintln!(
-        "pob-app: art map made: {} bases, {} uniques, {} runes, {} skill icons, {} gemcutting tabs, {} gems on a tab, {} support icons; {} entries left out; the engine's counts {}, problems {}",
+        "path-of-slop: art map made: {} bases, {} uniques, {} runes, {} skill icons, {} gemcutting tabs, {} gems on a tab, {} support icons; {} entries left out; the engine's counts {}, problems {}",
         maps.bases.len(),
         maps.uniques.len(),
         maps.runes.len(),
@@ -849,7 +849,7 @@ mod tests {
 
     #[test]
     fn the_stamp_follows_pobs_data() {
-        let root = std::env::temp_dir().join(format!("pob-app-stamp-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("path-of-slop-stamp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("src/Data/Bases")).unwrap();
         std::fs::create_dir_all(root.join("src/Export")).unwrap();
@@ -884,7 +884,7 @@ mod tests {
 
     #[test]
     fn game_art_with_a_stand_in_engine() {
-        let cache = std::env::temp_dir().join(format!("pob-app-gameart-{}", std::process::id()));
+        let cache = std::env::temp_dir().join(format!("path-of-slop-gameart-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&cache);
         let art = GameArt::new(cache.clone());
         let tab = json!({ "id": "Edge", "name": "Edge", "icon": "Art/2DArt/UIImages/InGame/GemcuttingNew/GemcuttingIconEdge", "background": "" });

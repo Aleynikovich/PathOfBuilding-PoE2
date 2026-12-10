@@ -1,4 +1,4 @@
-//! pob-app: the fork's own window for Path of Building (PoE2).
+//! Path of Slop: a new window for Path of Building (PoE2).
 //!
 //! The window is a web page (`app/src/`). Everything it shows comes from PoB's own Lua code,
 //! running in the engine pool (`app/engine/`); this program only passes requests along.
@@ -188,7 +188,7 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol(gameart::SCHEME, gameart::protocol)
         .setup(move |app| {
             // The game's pictures are cached per game version, in the app's cache folder
-            let cache = app.path().app_cache_dir().map(|dir| dir.join("gameart")).unwrap_or_else(|_| std::env::temp_dir().join("pob2fork-gameart"));
+            let cache = app.path().app_cache_dir().map(|dir| dir.join("gameart")).unwrap_or_else(|_| std::env::temp_dir().join("path-of-slop-gameart"));
             app.manage(Arc::new(gameart::GameArt::new(cache)));
 
             // The main window is made here and not by Tauri from its config ("create": false there),

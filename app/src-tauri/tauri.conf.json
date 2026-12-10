@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "PoB2 Fork",
+  "productName": "Path of Slop",
   "version": "0.1.0",
-  "identifier": "org.pob2fork.desktop",
+  "identifier": "io.github.aleynikovich.pathofslop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -15,7 +15,7 @@
         "label": "main",
         "create": false,
         "dragDropEnabled": false,
-        "title": "Path of Building 2 (fork)",
+        "title": "Path of Slop",
         "width": 1600,
         "height": 960,
         "minWidth": 1100,

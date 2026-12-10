@@ -94,7 +94,7 @@ fn let_closing_finish() {
     while CLOSING.with_borrow(|labels| !labels.is_empty()) {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            eprintln!("pob-app: a pop-out window didn't close in time; opening the next one anyway");
+            eprintln!("path-of-slop: a pop-out window didn't close in time; opening the next one anyway");
             return;
         }
         // SAFETY: Win32 calls on this thread's own message queue, with a message that lives on the stack
@@ -183,7 +183,7 @@ pub fn handler(app: AppHandle) -> impl Fn(Url, NewWindowFeatures) -> NewWindowRe
             .window_features(features)
             // Tauri's handler for dropped files swallows the drags that move tabs between windows
             .disable_drag_drop_handler()
-            .title("Path of Building 2 (fork)")
+            .title("Path of Slop")
             .min_inner_size(320.0, 240.0)
             .background_color(Color(9, 9, 10, 255))
             .on_document_title_changed(|window, title| {
@@ -198,7 +198,7 @@ pub fn handler(app: AppHandle) -> impl Fn(Url, NewWindowFeatures) -> NewWindowRe
         match built {
             Ok(window) => NewWindowResponse::Create { window },
             Err(error) => {
-                eprintln!("pob-app: the pop-out window couldn't be opened: {error}");
+                eprintln!("path-of-slop: the pop-out window couldn't be opened: {error}");
                 NewWindowResponse::Deny
             }
         }

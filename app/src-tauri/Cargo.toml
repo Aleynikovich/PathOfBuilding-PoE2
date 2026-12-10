@@ -1,8 +1,8 @@
 [package]
-name = "pob-app"
+name = "path-of-slop"
 version = "0.1.0"
 edition = "2021"
-description = "The fork's own window for Path of Building (PoE2): passive tree and node power on every core"
+description = "Path of Slop: a new window for Path of Building (PoE2), with node power on every core"
 license = "MIT"
 publish = false
 

@@ -221,7 +221,7 @@ mod tests {
 
     #[test]
     fn the_header_gives_class_ascendancy_and_level() {
-        let dir = std::env::temp_dir().join(format!("pob-app-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("path-of-slop-test-{}", std::process::id()));
         fs::create_dir_all(dir.join("Builds").join("League")).unwrap();
         fs::write(dir.join("Builds").join("League").join("My witch.xml"), XML).unwrap();
         fs::write(dir.join("Builds").join("notes.txt"), "not a build").unwrap();
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_saved_build_is_a_whole_xml_file() {
-        let dir = std::env::temp_dir().join(format!("pob-app-save-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("path-of-slop-save-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let saved = write_file(&dir.join("My plan"), XML).unwrap();
         assert_eq!(saved, dir.join("My plan.xml"));

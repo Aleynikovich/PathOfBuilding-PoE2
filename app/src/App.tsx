@@ -310,7 +310,7 @@ export function App() {
 
   // A pop-out's title bar says what is in it
   useEffect(() => {
-    for (const each of windows.slice(1)) each.document.title = build ? `${build.name} · Path of Building 2 (fork)` : "Path of Building 2 (fork)";
+    for (const each of windows.slice(1)) each.document.title = build ? `${build.name} · Path of Slop` : "Path of Slop";
   }, [windows, build?.name]);
 
   // --- node power ---

@@ -2369,6 +2369,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "path-of-slop"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "pob-engine",
+ "pob-gameart",
+ "ruzstd",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2463,23 +2480,6 @@ dependencies = [
  "fdeflate",
  "flate2",
  "miniz_oxide 0.8.9",
-]
-
-[[package]]
-name = "pob-app"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "flate2",
- "pob-engine",
- "pob-gameart",
- "ruzstd",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
