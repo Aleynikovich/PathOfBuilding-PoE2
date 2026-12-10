@@ -179,6 +179,12 @@ export interface SkillGroup {
   weaponSets: (1 | 2)[];
   /** The group counts towards Full DPS: it is ticked for it and enabled. */
   fullDPS: boolean;
+  /** What the group's Label box holds: "" when PoB names the group after its skill (`label`). */
+  ownLabel: string;
+  /** Its "Include in Full DPS" box, ticked or not (`fullDPS` also needs the group enabled). */
+  inFullDPS: boolean;
+  /** Why PoB doesn't let its Set 1 and Set 2 boxes change; absent when it does. */
+  setsFixed?: string;
   gems: Gem[];
 }
 
@@ -223,7 +229,76 @@ export interface Inventory {
   charmSlots: number;
   /** PoB shows the third ring slot: something grants it. */
   ring3: boolean;
+  /** The weapon set the Items tab's I/II switch shows. */
+  shownSet: 1 | 2;
 }
+
+/** One choice of a list in PoB's Gem Options box. */
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+/** PoB's Gem Options box on its Skills tab: settings of the build, saved with it (src/Ext/Engine/Groups.lua). */
+export interface GemOptions {
+  /** "Sort gems by DPS", and the stat it sorts by: one of `stats`. */
+  sortByDPS: boolean;
+  sortStat: string;
+  /** The level a gem goes in at: one of `levels` ("normalMaximum", "characterLevel"...). */
+  defaultLevel: string;
+  defaultQuality: number;
+  /** Which supports the gem lists offer: one of `supports` ("ALL", "NORMAL", "LINEAGE"). */
+  showSupports: string;
+  showLegacy: boolean;
+  stats: Choice[];
+  levels: Choice[];
+  supports: Choice[];
+}
+
+/** One slot of PoB's Items tab, shown or not, as its list of slots has it (src/Ext/Engine/Slots.lua). */
+export interface SlotRow {
+  slot: string;
+  label: string;
+  /** PoB's Items tab shows the slot now: the weapon set shown, the third ring slot only with the slot, a socket in
+   *  the tree only when it is allocated. */
+  shown: boolean;
+  /** The id of the item in it, 0 for none. */
+  item: number;
+  /** The ids of the items its dropdown offers besides "None", in the dropdown's order (`Sheet.stock`). */
+  choices: number[];
+  /** A flask's or charm's "Activate" box; absent for other slots. */
+  on?: boolean;
+  weaponSet?: 1 | 2;
+  /** For a jewel socket on an item: the item's slot. */
+  parent?: string;
+  /** For a jewel socket in the passive tree: its node. */
+  socket?: number;
+}
+
+/** One item of the build, equipped or not. */
+export interface StockItem {
+  id: number;
+  name: string;
+  /** "NORMAL", "MAGIC", "RARE", "UNIQUE" or "RELIC". */
+  rarity: string;
+  type?: string;
+}
+
+/** An item as `ItemSlot` describes an equipped one, for any item of the build in any slot: its tooltip then says
+ *  what putting it there would give. */
+export type ItemShown = Omit<ItemSlot, "active" | "on" | "weaponSet" | "parent">;
+
+/** A change to a skill group's own boxes; a field left out stays as it is. */
+export interface GroupChange {
+  label?: string;
+  set1?: boolean;
+  set2?: boolean;
+  enabled?: boolean;
+  fullDPS?: boolean;
+}
+
+/** A change to the Gem Options box; a field left out stays as it is. */
+export type GemOptionsChange = Partial<Pick<GemOptions, "sortByDPS" | "sortStat" | "defaultLevel" | "defaultQuality" | "showSupports" | "showLegacy">>;
 
 /** The parts of a build beside the tree (src/Ext/Engine/Sheet.lua). */
 export interface Sheet {
@@ -232,6 +307,10 @@ export interface Sheet {
   inventory: Inventory;
   config: ConfigSection[];
   calcs: CalcSection[];
+  /** PoB's Items tab, slot by slot, and every item of the build: for the list view. */
+  slots: SlotRow[];
+  stock: StockItem[];
+  gemOptions: GemOptions;
 }
 
 /** One row of a section of PoB's Calcs tab. A row without a label holds the headings of the section's columns. */
@@ -552,6 +631,28 @@ export const api = {
     invoke<Edited>("edit_gem", { group, slot, level: change.level ?? null, quality: change.quality ?? null, enabled: change.enabled ?? null }),
   /** Takes a gem out of its group; the gems after it move up. */
   removeGem: (group: number, slot: number) => invoke<Edited>("remove_gem", { group, slot }),
+  // The list view's edits, made through PoB's own controls on its Skills and Items tabs; undo takes them back, except
+  // the Gem Options, which PoB doesn't undo either
+  editGroup: (group: number, change: GroupChange) => invoke<Edited>("list_edit", { cmd: "skills.group", args: { group, ...change } }),
+  /** A new empty skill group at the end, as PoB's "New" button. */
+  newGroup: () => invoke<Edited>("list_edit", { cmd: "skills.newGroup", args: {} }),
+  /** Rejects for a group an item or the tree grants. */
+  deleteGroup: (group: number) => invoke<Edited>("list_edit", { cmd: "skills.deleteGroup", args: { group } }),
+  deleteAllGroups: () => invoke<Edited>("list_edit", { cmd: "skills.deleteAll", args: {} }),
+  setGemOptions: (change: GemOptionsChange) => invoke<Edited>("list_edit", { cmd: "skills.options", args: change }),
+  /** An item of the build into a slot; 0 empties it. */
+  equipItem: (slot: string, item: number) => invoke<Edited>("list_edit", { cmd: "items.equip", args: { slot, item } }),
+  /** A flask's or charm's Activate box. */
+  activateItem: (slot: string, on: boolean) => invoke<Edited>("list_edit", { cmd: "items.activate", args: { slot, on } }),
+  /** The Items tab's weapon set switch, I or II. */
+  setWeaponSet: (set: 1 | 2) => invoke<Edited>("list_edit", { cmd: "items.weaponSet", args: { set } }),
+  /** PoB's tooltip for a gem under the pointer in a gem box's list: the gem as it would go into the socket, then
+   *  "Selecting this gem will give you:" when anything changes. Changes nothing. */
+  gemCompare: (group: number, slot: number, gemId: string) =>
+    invoke<{ lines: ([text: string, size: number] | false)[] }>("list_ask", { cmd: "gems.compare", args: { group, slot, gemId } }),
+  /** An item of the build as it would be in a slot, its tooltip ending in "Equipping this item in <slot> will give
+   *  you:". Changes nothing. */
+  itemTooltip: (item: number, slot: string) => invoke<ItemShown>("list_ask", { cmd: "items.tooltip", args: { item, slot } }),
   /** One file of the tree's artwork: a DDS texture, already decompressed, or a PNG. */
   treeArt: (version: string, file: string) => invoke<ArrayBuffer>("tree_art", { version, file }),
   /** The game's pictures of items and gems (see GameArt). The first call after a patch or a PoB update takes a second

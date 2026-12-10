@@ -1,5 +1,5 @@
 import { open as pickFile, save as pickSavePath } from "@tauri-apps/plugin-dialog";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GameArtProvider } from "./gameart";
 import { api, errorText, type Attribute, type BuildList as Builds, type Edited, type EditOp, type EngineStatus, type GemSocket, type NodePreview, type Opened, type Power, type PowerStat, type Sheet, type Summary, type TreeState } from "./api";
 import { BuildList } from "./panels/BuildList";
@@ -13,7 +13,10 @@ import { SkillsView } from "./panels/SkillsView";
 import { TopBar } from "./panels/TopBar";
 import { Legend, NodeTooltip, TreeToolbar } from "./panels/TreeOverlays";
 import { PANES, type PaneId } from "./panels/layout";
-import { Workspace, type WorkspaceHandle } from "./panels/Workspace";
+import { paneView, setPaneView, snapshot as layoutsNow, subscribe as onLayouts } from "./panels/layouts";
+import { GearList } from "./panels/lists/GearList";
+import { SkillsList } from "./panels/lists/SkillsList";
+import { Workspace, type MenuItem, type WorkspaceHandle } from "./panels/Workspace";
 import { buildModel, buildView, pathTo, rank, searchNodes, type TreeModel } from "./tree/model";
 import type { Anchor, Marks } from "./tree/renderer";
 import { TreeCanvas, type TreeCanvasHandle } from "./tree/TreeCanvas";
@@ -261,6 +264,14 @@ export function App() {
     else setNotice(`${node.name} can't be reached from your tree.`);
   }, [model, view, edit]);
 
+  // The Skills and Gear panes show pictures or PoB's lists, as the layout in use keeps it (its tabs and the pane's menu)
+  useSyncExternalStore(onLayouts, layoutsNow);
+  const skillsView = paneView("skills");
+  const gearView = paneView("gear");
+  const viewMenu = (pane: PaneId, view: "pictures" | "list"): MenuItem[] => [
+    view === "list" ? { label: "Show with pictures", action: () => setPaneView(pane, "pictures") } : { label: "Show as a list, as in PoB", action: () => setPaneView(pane, "list") },
+  ];
+
   /** Node power shows on the tree and in the list of the best nodes: with both closed, nobody would see it. */
   const powerSeen = openPanes.has("tree") || openPanes.has("power");
 
@@ -450,7 +461,13 @@ export function App() {
               stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={changing} onMainSkill={setMainSkill} /> },
               gear: {
                 aside: <span>Weapon set <strong>{sheet.inventory.weaponSet === 2 ? "II" : "I"}</strong></span>,
-                body: <GearPane items={sheet.items} inventory={sheet.inventory} jewelSockets={jewelSockets} />,
+                body:
+                  gearView === "list" ? (
+                    <GearList slots={sheet.slots} stock={sheet.stock} items={sheet.items} inventory={sheet.inventory} busy={changing} revision={revision} buildKey={build.key} onChange={change} />
+                  ) : (
+                    <GearPane items={sheet.items} inventory={sheet.inventory} jewelSockets={jewelSockets} />
+                  ),
+                menu: viewMenu("gear", gearView),
               },
               tree: {
                 aside: (
@@ -496,7 +513,15 @@ export function App() {
                   </div>
                 ),
               },
-              skills: { body: <SkillsView skills={sheet.skills} summary={summary} busy={changing} onMainSkill={setMainSkill} onPickGem={pickGem} onChange={change} /> },
+              skills: {
+                body:
+                  skillsView === "list" ? (
+                    <SkillsList skills={sheet.skills} options={sheet.gemOptions} summary={summary} busy={changing} revision={revision} buildKey={build.key} onMainSkill={setMainSkill} onChange={change} />
+                  ) : (
+                    <SkillsView skills={sheet.skills} summary={summary} busy={changing} onMainSkill={setMainSkill} onPickGem={pickGem} onChange={change} />
+                  ),
+                menu: viewMenu("skills", skillsView),
+              },
               power: {
                 body: (
                   <PowerPanel

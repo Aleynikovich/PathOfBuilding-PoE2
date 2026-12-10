@@ -8,6 +8,7 @@ import "./look/shared.css";
 import "./look/gear.css";
 import "./look/skills.css";
 import "./look/picker.css";
+import "./look/lists.css";
 import { withoutBrowserMenu } from "./windows";
 
 // The pop-out windows get the same from App.tsx, when they open
