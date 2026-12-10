@@ -1,7 +1,7 @@
 import { open as pickFile, save as pickSavePath } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GameArtProvider } from "./gameart";
-import { api, errorText, type Attribute, type BuildList as Builds, type Edited, type EditOp, type EngineStatus, type GemSocket, type NodePreview, type Opened, type Power, type PowerStat, type Sheet, type Summary, type TreeState } from "./api";
+import { api, errorText, type Attribute, type BuildList as Builds, type Edited, type EditOp, type EngineStatus, type GemSocket, type NodePreview, type Opened, type Power, type PowerStat, type Sheet, type Summary, type TreeState, type Uptime, type Weighted } from "./api";
 import { BuildList } from "./panels/BuildList";
 import { CalcsView } from "./panels/CalcsView";
 import { ConfigView } from "./panels/ConfigView";
@@ -76,6 +76,11 @@ export function App() {
   const [power, setPower] = useState<Power | null>(null);
   const [powerBusy, setPowerBusy] = useState(false);
   const [powerError, setPowerError] = useState<string | null>(null);
+
+  /** The numbers averaged over the uptimes, and the build, edit and uptimes they are for. */
+  const [weighed, setWeighed] = useState<{ key: string; numbers: Weighted | null } | null>(null);
+  const [weighing, setWeighing] = useState(false);
+  const [uptimeError, setUptimeError] = useState<string | null>(null);
 
   const [attribute, setAttribute] = useState<Attribute>("Str");
   const [search, setSearch] = useState("");
@@ -212,6 +217,9 @@ export function App() {
   /** Changes wait for one another: the engines take one at a time. */
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const waiting = useRef(0);
+  /** The uptimes the engine holds, as the last answer said: a change of one is made to them when its turn comes. */
+  const uptimesNow = useRef<Uptime[]>([]);
+  uptimesNow.current = sheet?.uptimes ?? [];
 
   /** Sends one change to the engines and takes the build as it is afterwards. */
   const change = useCallback((action: () => Promise<Edited>): Promise<boolean> => {
@@ -226,6 +234,7 @@ export function App() {
         setSummary(edited.summary);
         setTreeState(edited.state);
         setSheet(edited.sheet);
+        uptimesNow.current = edited.sheet.uptimes;
         setRevision((count) => count + 1);
         return true;
       } catch (error) {
@@ -252,6 +261,29 @@ export function App() {
   }, [change]);
 
   const setConfig = useCallback((name: string, value: boolean | number | "") => change(() => api.setConfig(name, value)), [change]);
+
+  /** Sets or clears (null) the uptime of one option, in its turn among the changes. Not an edit of the build: PoB's own
+   *  numbers stay, and undo doesn't take it back. */
+  const setUptime = useCallback((name: string, uptime: Uptime | null): Promise<boolean> => {
+    if (loadingNow.current) return Promise.resolve(false);
+    const result = queue.current.then(async () => {
+      const bare = (each: Uptime): Uptime => ({ var: each.var, percent: each.percent, spread: each.spread });
+      const others = uptimesNow.current.map(bare);
+      const at = others.findIndex((each) => each.var === name);
+      const next = uptime ? (at >= 0 ? others.map((each, index) => (index === at ? bare(uptime) : each)) : [...others, bare(uptime)]) : others.filter((each) => each.var !== name);
+      try {
+        const kept = await api.setUptimes(next);
+        uptimesNow.current = kept;
+        setSheet((current) => (current ? { ...current, uptimes: kept } : current));
+        return true;
+      } catch (error) {
+        setNotice(errorText(error));
+        return false;
+      }
+    });
+    queue.current = result;
+    return result;
+  }, []);
 
   const clickNode = useCallback((id: number) => {
     const node = model?.byId.get(id);
@@ -363,6 +395,47 @@ export function App() {
     if (id !== null) canvas.current?.centerOn(id);
   }, []);
 
+  // --- uptimes ---
+
+  const uptimes = useMemo(() => sheet?.uptimes ?? [], [sheet]);
+  /** The averaged numbers show in the Stats and Calcs panes: with both closed, nobody would see them. */
+  const uptimeSeen = openPanes.has("stats") || openPanes.has("calcs");
+  const weighKey = build && uptimes.length > 0 ? `${build.key}/${revision}/${JSON.stringify(uptimes.map((each) => [each.var, each.percent, each.spread]))}` : "";
+  const weighedFor = useRef("");
+  const uptimeTicket = useRef(0);
+
+  useEffect(() => {
+    if (!weighKey) {
+      // An answer still on its way is for uptimes that are gone
+      uptimeTicket.current += 1;
+      weighedFor.current = "";
+      setWeighed(null);
+      setWeighing(false);
+      setUptimeError(null);
+      return;
+    }
+    // Runs for a new build, an edit or other uptimes, and for nothing else
+    if (!uptimeSeen || weighKey === weighedFor.current) return;
+    weighedFor.current = weighKey;
+    const mine = ++uptimeTicket.current;
+    setWeighing(true);
+    setUptimeError(null);
+    api.uptimeNumbers(mine).then((result) => {
+      // An answer that a newer request has overtaken is dropped
+      if (mine !== uptimeTicket.current) return;
+      if (result) setWeighed({ key: weighKey, numbers: result.weighted });
+      setWeighing(false);
+    }, (error) => {
+      if (mine === uptimeTicket.current) {
+        setUptimeError(errorText(error));
+        setWeighing(false);
+      }
+    });
+  }, [weighKey, uptimeSeen]);
+
+  /** The averaged numbers for the build as it is now; null while they are worked out. */
+  const weighted = weighed && weighed.key === weighKey ? weighed.numbers : null;
+
   // --- what the hovered node would change ---
 
   /** What the engine has answered, for the build as it is now. */
@@ -447,7 +520,7 @@ export function App() {
             onWindows={setWindows}
             onMoved={paneMoved}
             panes={{
-              stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={changing} onMainSkill={setMainSkill} /> },
+              stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={changing} onMainSkill={setMainSkill} uptimes={uptimes} weighted={weighted} weighing={weighing} uptimeError={uptimeError} /> },
               gear: {
                 aside: <span>Weapon set <strong>{sheet.inventory.weaponSet === 2 ? "II" : "I"}</strong></span>,
                 body: <GearPane items={sheet.items} inventory={sheet.inventory} jewelSockets={jewelSockets} />,
@@ -505,6 +578,7 @@ export function App() {
                     busy={powerBusy}
                     startingEngines={status.growing}
                     error={powerError}
+                    uptimes={uptimes.length > 0}
                     stats={build.powerStats}
                     prefs={prefs}
                     onPrefs={(change) => setPrefs((current) => ({ ...current, ...change }))}
@@ -519,8 +593,8 @@ export function App() {
                   />
                 ),
               },
-              calcs: { body: <CalcsView sections={sheet.calcs} /> },
-              config: { body: <ConfigView sections={sheet.config} onSet={setConfig} /> },
+              calcs: { body: <CalcsView sections={sheet.calcs} uptimes={uptimes} weighted={weighted} weighing={weighing} uptimeError={uptimeError} /> },
+              config: { body: <ConfigView sections={sheet.config} onSet={setConfig} uptimes={uptimes} onUptime={setUptime} /> },
             }}
           />
           {loading && <div className="veil"><span className="spinner" />Loading the build into every engine…</div>}
@@ -548,7 +622,7 @@ export function App() {
       )}
       {/* Not while another build loads: a pop-out's Skills pane still shows the old one */}
       {picker && build && summary && sheet && !loading && (
-        <GemPicker key={picker.id} socket={picker.socket} win={picker.win} skills={sheet.skills} summary={summary} busy={changing} startingEngines={status.growing} revision={revision} buildKey={build.key} onChange={change} onClose={closePicker} />
+        <GemPicker key={picker.id} socket={picker.socket} win={picker.win} skills={sheet.skills} summary={summary} busy={changing} startingEngines={status.growing} uptimes={uptimes.length > 0} revision={revision} buildKey={build.key} onChange={change} onClose={closePicker} />
       )}
       {notice && (
         <div className="notice" role="alert">

@@ -38,6 +38,8 @@ export interface GemPickerProps {
   busy: boolean;
   /** The other engines are starting for the ranking. */
   startingEngines: boolean;
+  /** The build has uptimes: the ranking doesn't average over them, and says so. */
+  uptimes?: boolean;
   /** Counts the changes made to the build since it was opened: a ranking made at another count is out of date. */
   revision: number;
   /** Changes with every build opened, also when the same file is opened again: what was kept for a build is its own. */
@@ -77,7 +79,7 @@ const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([di
  * modal dialog over the workspace of the window it was asked for in. It ranks the socket's gems once per change of
  * what is asked (kind, stat, level, measure, the build), and puts the gem clicked into the socket, then closes.
  */
-export function GemPicker({ socket, win, skills, summary, busy, startingEngines, revision, onChange, onClose, buildKey }: GemPickerProps) {
+export function GemPicker({ socket, win, skills, summary, busy, startingEngines, uptimes, revision, onChange, onClose, buildKey }: GemPickerProps) {
   const art = useGameArt();
   const { catalog, error: catalogError } = useCatalog(String(buildKey));
   const info = useMemo(() => socketInfo(skills, socket.group, socket.slot), [skills, socket.group, socket.slot]);
@@ -642,6 +644,7 @@ export function GemPicker({ socket, win, skills, summary, busy, startingEngines,
                     &middot; now <b>{figure(power.base)}</b>
                   </>
                 )}
+                {uptimes && <span title="Gem rankings are worked out for the options as set in Configuration"> &middot; not averaged over uptimes</span>}
               </span>
               <div className="gc-search">
                 <input

@@ -26,6 +26,8 @@ interface Props {
   /** The other engines are starting for this run: the first one after a while takes a few seconds longer. */
   startingEngines: boolean;
   error: string | null;
+  /** The build has uptimes: node power doesn't average over them, and says so. */
+  uptimes?: boolean;
   stats: PowerStat[];
   prefs: PowerPrefs;
   onPrefs(change: Partial<PowerPrefs>): void;
@@ -64,7 +66,7 @@ function Details({ entry, ranking }: { entry: RankedNode; ranking: Ranking }) {
   );
 }
 
-export function PowerPanel({ ranking, power, busy, startingEngines, error, stats, prefs, onPrefs, matches, focus, pointsLeft, ascendancyPointsLeft, editing, onFocus, onHover, onAllocate }: Props) {
+export function PowerPanel({ ranking, power, busy, startingEngines, error, uptimes, stats, prefs, onPrefs, matches, focus, pointsLeft, ascendancyPointsLeft, editing, onFocus, onHover, onAllocate }: Props) {
   const [shown, setShown] = useState(PAGE);
   const list = useRef<HTMLOListElement>(null);
 
@@ -143,6 +145,7 @@ export function PowerPanel({ ranking, power, busy, startingEngines, error, stats
           ) : power ? (
             <>
               {format.number(power.nodes.length)} nodes in {format.seconds(power.ms)} on {power.engines} engines · {rows.length} improve this
+              {uptimes && " · for the options as set in Configuration, not averaged over their uptimes"}
             </>
           ) : null}
         </p>
