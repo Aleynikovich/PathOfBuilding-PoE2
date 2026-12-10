@@ -11,10 +11,18 @@ interface Props {
   onMainSkill(index: number): void;
 }
 
-/** A stat, and how far it has moved from the build as opened. */
-function Headline({ label, stat, summary, baseline, tone }: { label: string; stat: string; summary: Summary; baseline: Summary; tone?: string }) {
-  const value = summary.stats[stat] ?? 0;
-  const change = value - (baseline.stats[stat] ?? 0);
+/** A build's one DPS figure: Full DPS when the build counts skills towards it, else the main skill's, which for a
+ *  minion skill is its minion's (the player's own is 0). */
+function dpsOf(summary: Summary): number {
+  const full = summary.stats.FullDPS ?? 0;
+  return full > 0 ? full : (summary.stats.MinionCombinedDPS ?? summary.stats.CombinedDPS ?? 0);
+}
+
+/** A stat (or a figure worked out from the stats), and how far it has moved from the build as opened. */
+function Headline({ label, stat, summary, baseline, tone }: { label: string; stat: string | ((summary: Summary) => number); summary: Summary; baseline: Summary; tone?: string }) {
+  const of = (from: Summary) => (typeof stat === "function" ? stat(from) : (from.stats[stat] ?? 0));
+  const value = of(summary);
+  const change = value - of(baseline);
   const moved = Math.abs(change) >= 0.5;
   return (
     <div className={tone ? `headline ${tone}` : "headline"}>
@@ -28,11 +36,10 @@ function Headline({ label, stat, summary, baseline, tone }: { label: string; sta
 /** PoB's sidebar: the main skill, and every number PoB lists for it. */
 export function Sidebar({ summary, baseline, skills, busy, onMainSkill }: Props) {
   const main = skills.find((group) => group.main);
-  const dpsStat = (summary.stats.FullDPS ?? 0) > 0 ? "FullDPS" : "CombinedDPS";
   return (
     <div className="sheet">
       <div className="headlines">
-        <Headline label="DPS" stat={dpsStat} summary={summary} baseline={baseline} tone="big" />
+        <Headline label="DPS" stat={dpsOf} summary={summary} baseline={baseline} tone="big" />
         <Headline label="Life" stat="Life" summary={summary} baseline={baseline} tone="life" />
         <Headline label="Energy shield" stat="EnergyShield" summary={summary} baseline={baseline} tone="es" />
         <Headline label="Mana" stat="Mana" summary={summary} baseline={baseline} tone="mana" />

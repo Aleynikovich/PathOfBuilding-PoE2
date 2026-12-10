@@ -169,8 +169,23 @@
   padding-right: 4px;
 }
 
-.dock-actions .pane-aside {
-  padding: 0 8px;
+/*
+ * What the pane has to say sits between the empty stretch and the buttons, and is the first to give way: the title and
+ * the buttons keep their room in a narrow box. (dockview puts this part right after the tabs; the order moves it.)
+ */
+.dockview-theme-pob .dv-left-actions-container {
+  order: 1;
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.dockview-theme-pob .dv-right-actions-container {
+  order: 2;
+}
+
+.dv-left-actions-container .pane-aside {
+  padding: 0 6px 0 0;
 }
 
 /* The lists that open under a header button. Fixed to the window they are in, which may be a pop-out. */

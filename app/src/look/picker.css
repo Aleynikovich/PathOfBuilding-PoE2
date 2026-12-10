@@ -1,0 +1,385 @@
+/* The gem picker in the game's look: the Gemcutting window, over the app.
+   Owned by the gem picker. Shared pieces (plaque, .g-btn, the gem tooltip .tt .tt-gem .tt-cmp, .tt-float), the
+   tokens, the rules for pictures and for no-art mode: shared.css. The design: picker.html, picker-primal.html,
+   picker-by-change.html and picker-noart.html of the kit.
+
+   Renamed from the design because the app has those classes already: .gem… -> .gc-gem… (.gem, .gem-icon, .gem-name,
+   .gem-lv, .gem-tier, .gem-strip, .gem-bar; .gems -> .gc-gems), .btn -> .g-btn, .hint -> .g-hint, .backdrop ->
+   .gc-backdrop.
+   The design's stand-ins are real controls here: the close button, the tabs and the cells are <button>s, the
+   check box an <input type=checkbox> under the drawn box, the selects a <select> inside .select, the search line an
+   <input>. A gem's picture is an <img> (GameImg, loaded lazily) inside .gc-gem-icon instead of an inline `--icon`;
+   the hover glow (`--top`) is drawn over it by .gc-gem-icon::after. The bar's `--bar` is a fraction (0 to 1).
+   Left out: the mock-up's picture of the app behind the window (.app-behind). */
+
+.gc-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100; /* over the dock's floating panes */
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / .62);
+}
+
+.gc {
+  --tabs: 236px;
+  container: gc / inline-size;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(1200px, calc(100vw - 24px));
+  height: min(800px, calc(100vh - 24px));
+  background: #0e0d0b;
+  border: 1px solid #5b4a2c;
+  box-shadow: 0 0 0 1px #000, 0 6px 18px rgb(0 0 0 / .8);
+  color: var(--text);
+  outline: none;
+}
+/* The old Gemcutting window's gold claws at the four corners */
+.gc::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  pointer-events: none;
+  background:
+    var(--ui-claw-lt) 0 0 / 60px 52px no-repeat,
+    var(--ui-claw-rt) 100% 0 / 60px 52px no-repeat,
+    var(--ui-claw-lb) 0 100% / 60px 46px no-repeat,
+    var(--ui-claw-rb) 100% 100% / 60px 46px no-repeat;
+}
+.gc :focus-visible { outline: 1px solid var(--gold-bright); outline-offset: -1px; }
+
+.gc-title {
+  display: grid;
+  grid-template-columns: 72px 1fr 72px;
+  height: 40px;
+  background: #16140f;
+}
+.gc-title::before { content: ""; background: var(--ui-title-l) 0 0 / 100% 100% no-repeat; }
+.gc-title::after { content: ""; background: var(--ui-title-r) 0 0 / 100% 100% no-repeat; }
+.gc-title-m {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-width: 0;
+  background: var(--ui-title-m) 0 0 / 62px 100% repeat-x;
+}
+.gc-title h1 { margin: 0; color: #e6d7b0; font: 19px/1 var(--title); letter-spacing: .06em; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.gc-title .for { min-width: 0; overflow: hidden; color: var(--dim); font: 13px var(--serif); white-space: nowrap; text-overflow: ellipsis; }
+.gc-title .for b { color: var(--text); font-weight: 400; }
+.gc-close {
+  position: absolute;
+  right: -56px;
+  top: 8px;
+  display: grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+  z-index: 2;
+}
+.gc-close:hover { color: var(--gold-bright); }
+.noart .gc-title { border-bottom: 1px solid var(--line-strong); }
+
+.gc-main { display: grid; grid-template-columns: var(--tabs) minmax(0, 1fr); min-height: 0; }
+
+/* Tabs down the left */
+.gc-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  padding: 10px 8px 10px 10px;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  background: var(--ui-gc-tabs-bg) 0 0 / 106% 100% no-repeat, #121110;
+}
+.gc-tab {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  height: 44px;
+  padding: 0 10px 0 8px;
+  border: 0;
+  background: var(--ui-gc-tab) 0 0 / 103.5% 114.3% no-repeat, #1d1b17;
+  color: #d8cfb6;
+  font: 16px/1 var(--title);
+  letter-spacing: .03em;
+  text-align: left;
+  cursor: pointer;
+}
+.gc-tab img { width: 34px; height: 34px; }
+.gc-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gc-tab .n { color: var(--gold); font: 12px var(--font); }
+.gc-tab:hover { color: #fff4d8; }
+.gc-tab.is-empty { color: #8f8875; }
+.gc-tab.is-empty img { filter: grayscale(.6) brightness(.7); }
+.gc-tab.is-on {
+  margin-right: -8px;
+  color: #fff4d8;
+  background-color: #2a2720;
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+.gc-tab.is-on::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(234 211 162 / .16), rgb(234 211 162 / .04)); }
+.gc-tab.is-match::after { content: ""; position: absolute; inset: 0; background: var(--ui-gc-tab-glow) 0 0 / 103.5% 114.3% no-repeat; }
+.gc-tab.equipped { background-image: var(--ui-gc-tab-equipped); }
+.gc-tab.all { background-image: var(--ui-gc-tab-all); }
+.gc-tabs-divider { flex: none; height: 22px; margin: 0 -8px 0 -10px; background: var(--ui-gc-tabs-divider) 0 30% / 100% auto no-repeat; }
+.noart .gc-tabs { border-right: 1px solid var(--line-strong); }
+.noart .gc-tab { border: 1px solid var(--line); }
+.noart .gc-tab img { display: none; }
+.noart .gc-tab.is-match { border-color: var(--gold); }
+.noart .gc-tabs-divider { height: 1px; margin: 6px 0; background: var(--line-strong); }
+
+/* The list: tool bar, the paper with the gems, the search line */
+.gc-list {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ui-gc-paper) 0 0 / cover no-repeat, #2b2a26;
+}
+.gc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 42px;
+  padding: 8px 14px 8px 12px;
+  border: 0 solid transparent;
+  border-image: var(--ui-gc-catbar) 0 8 8 0 fill / 0 / 0 stretch;
+  font: 12px var(--font);
+  color: var(--dim);
+}
+.gc-bar .g-btn { height: 26px; padding: 0 12px; font-size: 14px; }
+.gc-bar .g-btn:disabled { opacity: .4; cursor: default; background-image: var(--ui-button); color: #b9ad90; }
+.gc-cats { display: inline-flex; gap: 6px; }
+.gc-bar .gap { flex: 1; }
+.gc-bar .g-hint { color: var(--faint); font: 11px var(--font); }
+.gc-bar label, .gc-sort { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.chk { position: relative; color: var(--dim); cursor: pointer; }
+.chk input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.chk i { display: inline-grid; place-content: center; width: 14px; height: 14px; background: #0d0c0a; border: 1px solid #4a3f2c; }
+.chk input:checked + i::after { content: ""; width: 8px; height: 8px; background: var(--gold); }
+.chk input:focus-visible + i { outline: 1px solid var(--gold-bright); }
+.seg { display: inline-flex; }
+.seg .g-btn { padding: 0 10px; }
+.select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  background: #0d0c0a;
+  border: 1px solid #4a3f2c;
+  color: var(--text);
+  font: 13px var(--font);
+}
+.select::after { content: ""; flex: none; width: 7px; height: 7px; border-style: solid; border-color: var(--gold); border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; pointer-events: none; }
+.select select {
+  height: 24px;
+  margin-right: -23px;
+  padding: 0 23px 0 0;
+  border: 0;
+  outline: 0;
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.select select:disabled { cursor: default; }
+.select option { background: #0d0c0a; color: var(--text); }
+.select:has(select:focus-visible) { outline: 1px solid var(--gold-bright); }
+.noart .gc-bar { border-bottom: 1px solid var(--line-strong); }
+
+.gc-scroll { position: relative; min-height: 0; overflow: auto; padding: 6px 16px 10px 8px; scrollbar-width: thin; scrollbar-color: #5b4a2c transparent; }
+.gc-msg { margin: 8px 6px 10px; color: var(--dim); font: 13px/1.4 var(--font); }
+.gc-msg.bad { color: #ff7383; }
+.gc-msg .g-btn { margin-left: 6px; vertical-align: 1px; }
+
+/* A tier: the plaque at its left, its gems in a grid, a divider under it */
+.tier {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  padding: 6px 0 9px;
+  border: 0 solid transparent;
+  border-image: var(--ui-gc-divider) 0 0 40 0 / 0 0 14px 0 / 0 0 6px 0 stretch;
+}
+.tier:last-child { border-image: none; }
+.tier.ranked { grid-template-columns: minmax(0, 1fr); }
+.tier > .plaque { align-self: start; justify-self: start; margin: 3px 0 0 -2px; font-size: 16px; }
+.tier-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin: 0; padding: 2px 2px 6px; color: #d9cba6; font: 400 16px var(--title); letter-spacing: .04em; }
+.tier-head em { color: var(--gold); font: normal 12px var(--font); letter-spacing: 0; }
+.tier-head small { color: var(--dim); font: 12px var(--font); letter-spacing: 0; }
+.noart .tier { border-bottom: 1px solid var(--line); border-image: none; }
+.noart .tier:last-child { border-bottom: 0; }
+.gc-gems { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 5px; }
+
+/* A gem cell, as the game's (framed icon, name) with what the gem would change in a strip under the name.
+   Corner: the level (or "In socket"), tier plaque on the left when the list is sorted by change.
+   States: is-usable, is-unusable, is-current, :hover (the design's is-hover), is-putting. */
+.gc-gem {
+  position: relative;
+  display: grid;
+  grid-template-rows: 62px auto auto;
+  justify-items: center;
+  align-content: start;
+  min-width: 0;
+  height: 114px;
+  padding: 6px 6px 5px;
+  border: 0 solid transparent;
+  background:
+    var(--ui-gc-band) 0 0 / 103.4% 105.1% no-repeat,
+    rgb(255 255 255 / .02);
+  color: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+.gc-gem.is-usable { border-image: var(--ui-gc-frame) 8 16 16 8 / 4px 8px 8px 4px / 0 4px 4px 0 stretch; }
+.gc-gem-icon {
+  --top: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  background: var(--ui-gc-square) 50% 50% / 107px 107px no-repeat, #000;
+}
+.gc-gem-icon img { width: 52px; height: 52px; }
+.gc-gem-icon::after { content: ""; position: absolute; inset: 0; background: var(--top) 50% 50% / 107px 107px no-repeat; pointer-events: none; }
+/* A gem without a picture: its initials in the square */
+.gc-gem-ab { color: #cfc8b6; font: 17px/1 var(--title); letter-spacing: .04em; }
+.gc-gem-name {
+  max-width: 100%;
+  margin-top: 1px;
+  overflow: hidden;
+  color: #e9e4d6;
+  font: 16px/1.12 var(--title);
+  letter-spacing: .01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px #000;
+}
+.gc-gem-lv { position: absolute; z-index: 1; top: 5px; right: 8px; color: #cfc8b6; font: 12px/1 var(--serif); text-shadow: 0 1px 2px #000; }
+.gc-gem-lv.now { color: var(--gold-bright); font: 12px/1.15 var(--title); letter-spacing: .05em; text-align: right; }
+.gc-gem-lv.now b { display: block; color: #cfc8b6; font: 12px/1.15 var(--serif); letter-spacing: 0; }
+.gc-gem-tier { position: absolute; z-index: 1; top: 5px; left: 7px; font-size: 13px; }
+
+/* The change strip: the app's own type, tabular figures, sign and arrow so colour is never the only cue */
+.gc-gem-strip {
+  display: flex; align-items: baseline; justify-content: center; gap: 6px;
+  max-width: 100%; margin-top: 1px; overflow: hidden;
+  font-size: 12.5px; line-height: 1.25; font-family: var(--font); font-variant-numeric: tabular-nums; white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+}
+.gc-gem-strip b { font-weight: 600; }
+.gc-gem-strip i { color: #b9b2a2; font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.gc-gem-strip .up { color: var(--t-up); }
+.gc-gem-strip .down { color: #ff5468; }
+.gc-gem-strip .zero { color: #cfc8b6; }
+.gc-gem-strip .d:not(.up):not(.down):not(.zero) { color: var(--text); }
+.gc-gem-strip i[title] { cursor: help; }
+.gc-gem-strip .bang { color: #fff; font: 700 15px/1 var(--serif); }
+.gc-gem-strip .wait { color: var(--faint); }
+.gc-gem-bar { position: absolute; left: 4px; bottom: 4px; width: calc((100% - 8px) * var(--bar, 0)); height: 2px; background: var(--t-up); }
+.gc-gem-bar.down { background: #ff5468; }
+.is-working .gc-gem-strip, .is-working .gc-gem-bar { opacity: .45; }
+/* A click doesn't go through while the build changes or the figures shown are for what was asked before */
+.is-held .gc-gem { cursor: progress; }
+
+.gc-gem.is-unusable .gc-gem-icon { filter: grayscale(1) brightness(.75); }
+.gc-gem.is-unusable .gc-gem-name { color: #8d8a82; }
+.gc-gem.is-unusable .gc-gem-strip, .gc-gem.is-unusable .gc-gem-lv { color: #9a968c; }
+.gc-gem.is-unusable .gc-gem-strip i { color: #9a968c; }
+
+.gc-gem.is-current {
+  background:
+    var(--ui-gc-selected) 9% 72.4% / 104% 116.2% no-repeat,
+    rgb(255 255 255 / .02);
+}
+.gc-gem.is-current .gc-gem-name { color: #fff2cf; }
+
+.gc-gem:hover, .gc-gem:focus-visible { background-color: rgb(255 244 210 / .07); }
+.gc-gem:hover .gc-gem-icon, .gc-gem:focus-visible .gc-gem-icon { --top: var(--ui-gc-square-glow); }
+.gc-gem.is-putting { cursor: progress; }
+.gc-gem.is-putting .gc-gem-name { color: var(--gold-bright); }
+
+.noart .gc-gem { border: 1px solid rgb(255 255 255 / .08); background: rgb(0 0 0 / .25); }
+.noart .gc-gem.is-usable { border-color: #6b5a3a; }
+.noart .gc-gem-icon { display: none; }
+.noart .gc-gem { grid-template-rows: auto auto; padding-top: 28px; height: 114px; }
+.noart .gc-gem.is-current { border: 1px solid var(--gold); }
+.noart .gc-gem:hover, .noart .gc-gem:focus-visible { background-color: rgb(255 244 210 / .06); }
+
+/* The search line at the bottom, as the game's */
+.gc-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px) minmax(0, 1fr); align-items: center; gap: 16px; height: 48px; padding: 0 30px 0 16px; }
+.gc-foot .sum { color: var(--dim); font: 12px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gc-foot .sum b { color: var(--text); font-weight: 600; }
+.gc-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 12px 0 16px;
+  background: var(--ui-search) 0 0 / 100% 100% no-repeat, #0d0c0a;
+  color: #8d8676;
+  font: 16px var(--serif);
+}
+.gc-search:focus-within { box-shadow: inset 0 0 0 1px rgb(201 166 107 / .3); }
+.gc-search .q { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: #f1e8d0; caret-color: #f1e8d0; font: inherit; }
+.gc-search .q::placeholder { color: #8d8676; opacity: 1; }
+.gc-search .q::-webkit-search-cancel-button { display: none; }
+.gc-search .x { padding: 0 2px; border: 0; background: none; color: var(--dim); font: 16px var(--font); cursor: pointer; }
+.gc-search .x:hover { color: var(--gold-bright); }
+.gc-foot .count { color: var(--dim); font: 12px var(--font); white-space: nowrap; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+.noart .gc-search { border: 1px solid var(--line-strong); }
+
+/* PoB's tooltip for the gem under the pointer */
+.gc .tt-float { width: min(330px, calc(100% - 16px)); }
+/* A long one gives up the end of PoB's text, never the comparison under it */
+.gc-tip { display: flex; flex-direction: column; max-height: calc(100% - 16px); overflow: hidden; pointer-events: none; }
+.gc-tip > .plate, .gc-tip > .tt-cmp { flex: none; }
+.gc-tip > .tt-body { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.gc-tip > .tt-body.cut { mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
+.gc-tip .tt-body p.h { margin-top: 1px; color: var(--r-gem); font: 15px/1.35 var(--title); letter-spacing: .03em; }
+.gc-tip .tt-body p.small { font-size: 11px; }
+.gc-tip .tt-body .k { color: var(--t-prop); }
+.gc-tip .tt-body .wait { color: var(--faint); }
+.gc-tip .tt-cmp .problem { margin: 0 0 4px; color: #ff7383; }
+
+/* Smaller windows: narrower tabs, then the tabs in a row over the list; nothing grows past the design's size */
+@container gc (max-width: 980px) {
+  .gc-main { grid-template-columns: 190px minmax(0, 1fr); }
+  .gc-tab { font-size: 15px; gap: 7px; padding-left: 6px; }
+}
+@container gc (max-width: 720px) {
+  .gc-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .gc-tabs { flex-direction: row; gap: 3px; padding: 6px 8px 4px; overflow: auto hidden; background-size: 100% 300%; }
+  .gc-tab { grid-template-columns: 26px auto auto; height: 36px; gap: 6px; padding: 0 9px 0 6px; font-size: 14px; }
+  .gc-tab img { width: 26px; height: 26px; }
+  .gc-tab.is-on { margin-right: 0; box-shadow: inset 0 -2px 0 var(--gold); }
+  .gc-tabs-divider { width: 1px; height: auto; margin: 4px 3px; background: var(--line-strong); }
+  .gc-title { grid-template-columns: 44px 1fr 44px; }
+  .gc-close { right: -36px; }
+  .gc-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 10px; padding: 0 10px; }
+  .gc-foot .count { display: none; }
+  .gc-scroll { padding: 4px 8px 8px 6px; }
+  .gc-gems { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+}
+@container gc (max-width: 520px) {
+  .gc-title .for { display: none; }
+  .gc-foot { grid-template-columns: minmax(0, 1fr); }
+  .gc-foot .sum { display: none; }
+  .tier { grid-template-columns: 34px minmax(0, 1fr); }
+}

@@ -37,12 +37,13 @@ export function buildView(model: TreeModel, state: TreeState): TreeView {
   const hidden = new Set(state.hiddenAscendancies);
   const visible = new Set<number>();
   for (const node of model.nodes) {
-    // PoB hides locked nodes until what unlocks them is allocated, and ascendancies another one replaces
+    // PoB hides locked nodes until what unlocks them is allocated; the engine says which ascendancies to hide
     if (!locked.has(node.id) && !(node.ascendancy && hidden.has(node.ascendancy))) visible.add(node.id);
   }
   const reach = new Map<number, { points: number; via?: number }>();
   for (const [id, points, via] of state.reach) reach.set(id, { points, via });
-  const ownAscendancies = new Set<string>();
+  // Abyssal Lich's nodes are Lich's, so the build's own ascendancy can be more than one name
+  const ownAscendancies = new Set<string>(state.ownAscendancies);
   if (state.ascendancy) ownAscendancies.add(state.ascendancy);
   if (state.secondaryAscendancy) ownAscendancies.add(state.secondaryAscendancy);
   return {

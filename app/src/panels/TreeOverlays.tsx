@@ -185,8 +185,16 @@ interface ToolbarProps {
   search: string;
   matches: number | null;
   attribute: Attribute;
+  /** Node power is shown, and worked out after each change. */
+  power: boolean;
+  /** It is being worked out: told to screen readers, not drawn. */
+  powerBusy: boolean;
+  /** The list of the best next nodes is open. */
+  list: boolean;
   onSearch(text: string): void;
   onAttribute(attribute: Attribute): void;
+  onPower(on: boolean): void;
+  onList(): void;
   onZoom(factor: number): void;
   onFitBuild(): void;
   onFitTree(): void;
@@ -194,7 +202,7 @@ interface ToolbarProps {
 
 const ATTRIBUTE_LABEL: Record<Attribute, string> = { Str: "Strength", Dex: "Dexterity", Int: "Intelligence" };
 
-export function TreeToolbar({ searchBox, search, matches, attribute, onSearch, onAttribute, onZoom, onFitBuild, onFitTree }: ToolbarProps) {
+export function TreeToolbar({ searchBox, search, matches, attribute, power, powerBusy, list, onSearch, onAttribute, onPower, onList, onZoom, onFitBuild, onFitTree }: ToolbarProps) {
   return (
     <div className="toolbar">
       <label className="search">
@@ -207,6 +215,16 @@ export function TreeToolbar({ searchBox, search, matches, attribute, onSearch, o
             {name}
           </button>
         ))}
+      </div>
+      {/* PoB's "Show Node Power", and its "Show Power Report" while it is on */}
+      <div className="segments" role="group" aria-label="Node power">
+        <button className={power ? "on" : ""} aria-pressed={power} aria-busy={power && powerBusy} onClick={() => onPower(!power)} title="Node power (P): ranks every node by what it would add. While it is off, nothing is calculated.">
+          Power
+        </button>
+        {/* Its place is kept while power is off: the search field would take it, and Power move from under the pointer */}
+        <button className={!power ? "reserved" : list ? "on" : ""} aria-pressed={list} onClick={onList} title={list ? "Hide the list of the best next nodes" : "Show the best next nodes as a list"}>
+          List
+        </button>
       </div>
       <div className="segments" role="group" aria-label="View">
         <button onClick={() => onZoom(1 / 1.5)} title="Zoom out" aria-label="Zoom out">−</button>

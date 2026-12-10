@@ -1,10 +1,12 @@
 import { open as pickFile, save as pickSavePath } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, errorText, type Attribute, type BuildList as Builds, type Edited, type EditOp, type EngineStatus, type NodePreview, type Opened, type Power, type PowerStat, type Sheet, type Summary, type TreeState } from "./api";
+import { GameArtProvider } from "./gameart";
+import { api, errorText, type Attribute, type BuildList as Builds, type Edited, type EditOp, type EngineStatus, type GemSocket, type NodePreview, type Opened, type Power, type PowerStat, type Sheet, type Summary, type TreeState } from "./api";
 import { BuildList } from "./panels/BuildList";
 import { CalcsView } from "./panels/CalcsView";
 import { ConfigView } from "./panels/ConfigView";
 import { GearPane } from "./panels/GearPane";
+import { GemPicker } from "./panels/GemPicker";
 import { PowerPanel, type PowerPrefs } from "./panels/PowerPanel";
 import { Sidebar } from "./panels/Sidebar";
 import { SkillsView } from "./panels/SkillsView";
@@ -30,6 +32,16 @@ interface Build {
 const DEFAULT_PREFS: PowerPrefs = { stat: null, metric: "perPoint", side: "offence", maxDepth: null, kinds: { Normal: true, Notable: true, Keystone: true, Ascendancy: true } };
 const PREFS_KEY = "pob.power";
 const LAST_BUILD_KEY = "pob.lastBuild";
+
+/** Whether two paths name the same file. A Windows path is the same in any case and with either slash: the drive
+ *  letter alone comes as "C:" or "c:" depending on how the app was started. */
+function samePath(a: string, b: string): boolean {
+  const windows = /^[a-z]:[\\/]/i;
+  if (!windows.test(a) || !windows.test(b)) return a === b;
+  const fold = (path: string) => path.replace(/\//g, "\\").toLowerCase();
+  return fold(a) === fold(b);
+}
+
 /** How many of the best nodes carry a numbered label on the tree. */
 const LABELLED = 5;
 
@@ -59,6 +71,8 @@ export function App() {
   const [done, setDone] = useState<string | null>(null);
 
   const [prefs, setPrefs] = useState<PowerPrefs>(loadPrefs);
+  /** Node power is shown, as with PoB's "Show Node Power": off at every start, and nothing is calculated while it is off. */
+  const [powerOn, setPowerOn] = useState(false);
   const [power, setPower] = useState<Power | null>(null);
   const [powerBusy, setPowerBusy] = useState(false);
   const [powerError, setPowerError] = useState<string | null>(null);
@@ -81,6 +95,19 @@ export function App() {
   /** The main window, and the windows of panes that were popped out of it. */
   const [windows, setWindows] = useState<Window[]>(() => [window]);
   const paneMoved = useCallback(() => canvas.current?.rehome(), []);
+  /** The socket the gem picker is open for, the window it is open in, and which opening it is: each starts afresh,
+   *  also when another window's Skills pane opens it for another socket while it is open. */
+  const [picker, setPicker] = useState<{ socket: GemSocket; win: Window; id: number } | null>(null);
+  const pickerOpenings = useRef(0);
+  const pickGem = useCallback((socket: GemSocket, from: Element) => setPicker({ socket, win: from.ownerDocument.defaultView ?? window, id: ++pickerOpenings.current }), []);
+  const closePicker = useCallback(() => setPicker(null), []);
+  // Developing: window.pobPickGem(1, 2) opens the picker for a socket, in the main window
+  useEffect(() => {
+    if (import.meta.env.DEV)
+      (window as unknown as { pobPickGem: (group: number | "new", slot: number) => void }).pobPickGem = (group, slot) => setPicker({ socket: { group, slot }, win: window, id: ++pickerOpenings.current });
+  }, []);
+  // A picker in a pop-out goes with its window
+  useEffect(() => setPicker((open) => (open && !windows.includes(open.win) ? null : open)), [windows]);
 
   // --- engines and the list of builds ---
 
@@ -99,9 +126,15 @@ export function App() {
     };
   }, []);
 
+  /** A build is loading, for `change`, which can't wait for a render to know it. */
+  const loadingNow = useRef(false);
+
   const load = useCallback(async (action: () => Promise<Opened>) => {
+    loadingNow.current = true;
     setLoading(true);
     setNotice(null);
+    // A gem picked now would go to the socket of the build that is going away
+    setPicker(null);
     try {
       const opened = await action();
       setBuild({ key: ++buildKey.current, name: opened.name, path: opened.path, model: buildModel(opened.tree), powerStats: opened.powerStats, baseline: opened.summary });
@@ -111,6 +144,7 @@ export function App() {
       setBuildsOpen(false);
       setAttribute(opened.tree.state.attribute);
       setRevision(0);
+      setPicker(null);
       setPower(null);
       setFocus(null);
       setHover(null);
@@ -119,6 +153,7 @@ export function App() {
     } catch (error) {
       setNotice(errorText(error));
     } finally {
+      loadingNow.current = false;
       setLoading(false);
     }
   }, []);
@@ -129,7 +164,8 @@ export function App() {
       setBuilds(list);
       // Carry on where the last session stopped
       const last = localStorage.getItem(LAST_BUILD_KEY);
-      if (last && list.builds.some((entry) => entry.path === last)) load(() => api.openBuild(last));
+      const entry = last ? list.builds.find((build) => samePath(build.path, last)) : undefined;
+      if (entry) load(() => api.openBuild(entry.path));
     }, (error) => setNotice(errorText(error)));
   }, [status.state, load]);
 
@@ -164,12 +200,14 @@ export function App() {
   const model = build?.model ?? null;
   const view = useMemo(() => (model && treeState ? buildView(model, treeState) : null), [model, treeState]);
 
-  /** The allocated part of the main tree. The ascendancy sits far out on the rim and would shrink the view. */
-  const buildNodes = useMemo(() => {
-    if (!model || !treeState) return [];
-    const main = treeState.alloc.filter((id) => !model.byId.get(id)?.ascendancy);
-    return main.length > 0 ? main : treeState.alloc;
-  }, [model, treeState]);
+  /** The allocated nodes, the ascendancy's in the middle among them. */
+  const buildNodes = useMemo(() => (model && treeState ? treeState.alloc : []), [model, treeState]);
+
+  /** The jewel sockets of the passive tree that are allocated: the Gear pane draws the empty ones too. */
+  const jewelSockets = useMemo(() => (model && treeState ? treeState.alloc.filter((id) => model.byId.get(id)?.type === "Socket") : []), [model, treeState]);
+
+  /** No edit may start: one is on its way, or another build is loading. What the panes are told as `busy`. */
+  const changing = editing || loading;
 
   /** Changes wait for one another: the engines take one at a time. */
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -177,6 +215,8 @@ export function App() {
 
   /** Sends one change to the engines and takes the build as it is afterwards. */
   const change = useCallback((action: () => Promise<Edited>): Promise<boolean> => {
+    // Aimed at the build that is going away: a pane in a pop-out still shows it while another loads
+    if (loadingNow.current) return Promise.resolve(false);
     waiting.current += 1;
     setEditing(true);
     const result = queue.current.then(async () => {
@@ -202,10 +242,10 @@ export function App() {
 
   const edit = useCallback(async (op: EditOp | "reset", id?: number) => {
     // A click on the tree while it is changing was aimed at the tree as it was
-    if (editing) return;
+    if (changing) return;
     const done = await change(() => (op === "reset" ? api.reloadBuild() : api.editTree(op, id, op === "alloc" ? attribute : undefined)));
     if (done && (op !== "alloc" || id === focus)) setFocus(null);
-  }, [change, editing, attribute, focus]);
+  }, [change, changing, attribute, focus]);
 
   const setMainSkill = useCallback((index: number) => {
     change(() => api.setMainSkill(index));
@@ -220,6 +260,15 @@ export function App() {
     else if (view.reach.has(id)) edit("alloc", id);
     else setNotice(`${node.name} can't be reached from your tree.`);
   }, [model, view, edit]);
+
+  /** Node power shows on the tree and in the list of the best nodes: with both closed, nobody would see it. */
+  const powerSeen = openPanes.has("tree") || openPanes.has("power");
+
+  /** Turning node power off closes the list of the best nodes in the same step, as PoB hides its power report. */
+  const showPower = useCallback((on: boolean) => {
+    setPowerOn(on);
+    if (!on) workspace.current?.close("power");
+  }, []);
 
   // The shortcuts work in every window the build is shown in
   useEffect(() => {
@@ -239,13 +288,16 @@ export function App() {
         const key = event.key.toLowerCase();
         if (key === "z" && !event.shiftKey && treeState.canUndo) edit("undo");
         else if ((key === "y" || (key === "z" && event.shiftKey)) && treeState.canRedo) edit("redo");
+      } else if (event.key.toLowerCase() === "p" && !typing && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && treeState && powerSeen) {
+        // PoB's key for node power. Not while it can't be seen: the change would only show when the tree comes back
+        showPower(!powerOn);
       }
     };
     for (const each of windows) each.addEventListener("keydown", onKey);
     return () => {
       for (const each of windows) each.removeEventListener("keydown", onKey);
     };
-  }, [edit, treeState, windows]);
+  }, [edit, treeState, windows, showPower, powerOn, powerSeen]);
 
   useEffect(() => {
     // The main window has had this since main.tsx
@@ -265,8 +317,8 @@ export function App() {
 
   useEffect(() => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)), [prefs]);
 
-  /** Node power shows on the tree and in the list of best nodes: with both closed, nobody would see it. */
-  const powerWanted = openPanes.has("tree") || openPanes.has("power");
+  /** While node power is off the last ranking is kept: turned on again with no change in between, it is shown at once. */
+  const powerWanted = powerOn && powerSeen;
   /** The build and edit the ranking on screen is for. */
   const powerFor = useRef("");
 
@@ -293,7 +345,8 @@ export function App() {
     // Runs for a new build, an edit, another stat or another reach, and for nothing else
   }, [build?.key, revision, prefs.stat, prefs.maxDepth, powerWanted]);
 
-  const ranking = useMemo(() => (model && view && power ? rank(model, view, power, prefs.metric, prefs.side) : null), [model, view, power, prefs.metric, prefs.side]);
+  // Off, the tree has no marks for it and a node's tooltip no rank, as in PoB with "Show Node Power" off
+  const ranking = useMemo(() => (powerOn && model && view && power ? rank(model, view, power, prefs.metric, prefs.side) : null), [powerOn, model, view, power, prefs.metric, prefs.side]);
   const powerById = useMemo(() => new Map(power?.nodes.map((row) => [row.id, row])), [power]);
   const placeById = useMemo(() => new Map(ranking?.rows.map((entry, index) => [entry.node.id, index + 1])), [ranking]);
 
@@ -355,13 +408,15 @@ export function App() {
   const stageBox = stage.current?.getBoundingClientRect();
 
   return (
+    // The game's pictures and fonts, in every window the panes are shown in
+    <GameArtProvider windows={windows}>
     <div className="app">
       <TopBar
         status={status}
         name={build?.name ?? null}
         summary={summary}
         state={treeState}
-        editing={editing}
+        editing={changing}
         buildsOpen={buildsOpen || (!build && !loading && status.state === "ready")}
         builds={
           <BuildList
@@ -386,12 +441,17 @@ export function App() {
         <div className="body">
           <Workspace
             ref={workspace}
+            // The list of the best nodes is node power: opening it turns power on, as PoB's power report needs it on
+            onAdd={(pane) => pane === "power" && setPowerOn(true)}
             onOpen={setOpenPanes}
             onWindows={setWindows}
             onMoved={paneMoved}
             panes={{
-              stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={editing} onMainSkill={setMainSkill} /> },
-              gear: { body: <GearPane items={sheet.items} /> },
+              stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={changing} onMainSkill={setMainSkill} /> },
+              gear: {
+                aside: <span>Weapon set <strong>{sheet.inventory.weaponSet === 2 ? "II" : "I"}</strong></span>,
+                body: <GearPane items={sheet.items} inventory={sheet.inventory} jewelSockets={jewelSockets} />,
+              },
               tree: {
                 aside: (
                   <>
@@ -407,8 +467,13 @@ export function App() {
                       search={search}
                       matches={matches ? matches.size : null}
                       attribute={attribute}
+                      power={powerOn}
+                      powerBusy={powerBusy}
+                      list={openPanes.has("power")}
                       onSearch={setSearch}
                       onAttribute={setAttribute}
+                      onPower={showPower}
+                      onList={() => workspace.current?.toggle("power")}
                       onZoom={(factor) => canvas.current?.zoomBy(factor)}
                       onFitBuild={() => canvas.current?.fit(buildNodes, true)}
                       onFitTree={() => canvas.current?.fit(undefined, true)}
@@ -431,7 +496,7 @@ export function App() {
                   </div>
                 ),
               },
-              skills: { body: <SkillsView skills={sheet.skills} busy={editing} onMainSkill={setMainSkill} /> },
+              skills: { body: <SkillsView skills={sheet.skills} summary={summary} busy={changing} onMainSkill={setMainSkill} onPickGem={pickGem} onChange={change} /> },
               power: {
                 body: (
                   <PowerPanel
@@ -446,7 +511,7 @@ export function App() {
                     focus={focus}
                     pointsLeft={treeState.points.max - treeState.points.used}
                     ascendancyPointsLeft={treeState.points.ascendancyMax - treeState.points.ascendancyUsed}
-                    editing={editing}
+                    editing={changing}
                     onFocus={focusNode}
                     onHover={setListHover}
                     onAllocate={(id) => edit("alloc", id)}
@@ -480,6 +545,10 @@ export function App() {
           <button className="ghost" onClick={() => setDone(null)} aria-label="Dismiss">✕</button>
         </div>
       )}
+      {/* Not while another build loads: a pop-out's Skills pane still shows the old one */}
+      {picker && build && summary && sheet && !loading && (
+        <GemPicker key={picker.id} socket={picker.socket} win={picker.win} skills={sheet.skills} summary={summary} busy={changing} revision={revision} buildKey={build.key} onChange={change} onClose={closePicker} />
+      )}
       {notice && (
         <div className="notice" role="alert">
           <span>{notice}</span>
@@ -487,5 +556,6 @@ export function App() {
         </div>
       )}
     </div>
+    </GameArtProvider>
   );
 }

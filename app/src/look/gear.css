@@ -1,0 +1,350 @@
+/* The Gear pane in the game's look: the inventory (paper doll, belt row, jewels) and the pinned item's details.
+   Owned by the Gear pane. Shared pieces (tooltip .tt, plate, plaque, .diff, .g-btn), the tokens, the rules for
+   pictures and for no-art mode: shared.css. The design: gear.html, gear-hover.html, gear-noart.html of the kit.
+
+   Renamed from the design because the app has those classes already: .gear -> .g-gear, .tag -> .g-tag.
+   Left out: the mock-up's dock around the pane (.dock-row, .neighbour) and .tt-beside, which put the hovered item's
+   tooltip beside the pane, over its neighbour, at a fixed place (left 388px, top 150px, width 330px). In its place
+   .g-float: the same tooltip in the pane's window, which GearPane places beside the pane (or over the pane when
+   there is no room) at the hovered item's height.
+   Unlike the design, the container is a box around .g-gear (.g-gear-box): an element's @container rules ask its
+   ancestors, so the design's rules for .gear itself (two columns, the narrow padding) never applied. */
+
+.g-gear-box { container-type: inline-size; }
+
+.g-gear {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 10px 8px 12px;
+}
+
+.inv { display: grid; align-content: start; justify-items: center; gap: 8px; }
+
+/* The paper doll. One inventory cell is --c; slots sit in five tracks like the game's panel:
+   weapon (2 cells), ring column (1), helmet and body (2), amulet column (1), weapon (2). */
+.doll {
+  --c: clamp(20px, calc((100cqi - 18px) / 9.3), 52px);
+  --g: calc(var(--c) * .3);
+  --rg: calc(var(--c) * .1);
+  display: grid;
+  grid-template-columns: calc(2 * var(--c)) var(--c) calc(2 * var(--c)) var(--c) calc(2 * var(--c));
+  grid-template-rows: repeat(6, var(--c));
+  grid-template-areas:
+    "w1 s1 hm s2 w2"
+    "w1 s1 hm s2 w2"
+    "w1 r3 bd am w2"
+    "w1 r1 bd r2 w2"
+    "gl gl bd bo bo"
+    "gl gl bt bo bo";
+  column-gap: var(--g);
+  row-gap: var(--rg);
+  padding-top: calc(var(--c) * .28);
+}
+
+.slot {
+  --frame: var(--ui-slot-frame);
+  --empty: none;
+  --rc: transparent;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  background: #0b0b0c;
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--line-strong);
+  border-image: var(--frame) 14 24 24 14 / 6px 10px 10px 6px / 0 4px 4px 0 stretch;
+  cursor: pointer;
+}
+.slot > * { grid-area: 1 / 1; }
+.slot.is-empty { background: var(--empty) 0 0 / 107.2% 104% no-repeat, #0b0b0c; }
+.slot.is-empty.k-weapon { --empty: var(--ui-slot-weapon); }
+.slot.is-empty.k-helmet { --empty: var(--ui-slot-helmet); }
+.slot.is-empty.k-body { --empty: var(--ui-slot-body); }
+.slot.is-empty.k-gloves { --empty: var(--ui-slot-gloves); }
+.slot.is-empty.k-boots { --empty: var(--ui-slot-boots); }
+.slot.is-empty.k-ring { --empty: var(--ui-slot-ring); }
+.slot.is-empty.k-amulet { --empty: var(--ui-slot-amulet); }
+.slot.is-empty.k-belt { --empty: var(--ui-slot-belt); background-size: 107.2% 112.5%; }
+/* The rarity colour PoB gives an item, as a low glow behind its picture */
+.slot.r-normal { --rc: rgb(200 200 200 / .10); }
+.slot.r-magic { --rc: rgb(136 136 255 / .20); }
+.slot.r-rare { --rc: rgb(255 255 119 / .13); }
+.slot.r-unique { --rc: rgb(175 96 37 / .30); }
+.slot.is-filled { background: radial-gradient(closest-side, var(--rc), transparent) center / 100% 100% no-repeat, #0b0b0c; }
+
+.slot[data-area="w1"] { grid-area: w1; }
+.slot[data-area="w2"] { grid-area: w2; }
+.slot[data-area="s1"] { grid-area: s1; }
+.slot[data-area="s2"] { grid-area: s2; }
+.slot[data-area="hm"] { grid-area: hm; }
+.slot[data-area="bd"] { grid-area: bd; }
+.slot[data-area="am"] { grid-area: am; }
+.slot[data-area="r1"] { grid-area: r1; }
+.slot[data-area="r2"] { grid-area: r2; }
+/* A third ring, when something grants it: the free cell left of the body armour */
+.slot[data-area="r3"] { grid-area: r3; }
+.slot[data-area="bt"] { grid-area: bt; }
+/* Gloves and boots are tucked under the weapons, as in the game: two cells wide, against the ring column */
+.slot[data-area="gl"] { grid-area: gl; justify-self: end; width: calc(2 * var(--c)); }
+.slot[data-area="bo"] { grid-area: bo; justify-self: start; width: calc(2 * var(--c)); }
+
+/* An item at its own size in cells (--w, --h), centred in its slot */
+.item {
+  --w: 1; --h: 1;
+  width: calc(var(--w) * var(--c));
+  height: calc(var(--h) * var(--c));
+  object-fit: contain;
+  pointer-events: none;
+}
+/* The swap set's slots beside the helmet are drawn at two thirds of a cell */
+.slot.mini .item { width: calc(var(--w) * var(--c) * .64); height: calc(var(--h) * var(--c) * .64); }
+/* Never bigger than its slot (a two-hander in a swap slot); a base of unknown size fills the slot */
+.slot .item { max-width: 100%; max-height: 100%; }
+.slot .item.fill { width: 100%; height: 100%; }
+.item-text {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 2px;
+  overflow: hidden;
+  color: var(--rt, var(--r-normal));
+  font: max(8px, calc(var(--c) * .26))/1.1 var(--title);
+  text-align: center;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+.r-magic .item-text { --rt: var(--r-magic); }
+.r-rare .item-text { --rt: var(--r-rare); }
+.r-unique .item-text { --rt: var(--r-unique); }
+.item-text small { display: block; color: var(--t-prop); font: calc(var(--c) * .2)/1.1 var(--serif); }
+
+/* Rune sockets, drawn on the item as the game does */
+.runes { display: flex; gap: calc(var(--c) * .06); align-self: center; }
+.runes i { width: calc(var(--c) * .5); height: calc(var(--c) * .5); background: var(--ui-rune-empty) 0 0 / 100% 100% no-repeat; }
+.runes i.fire { background-image: var(--ui-rune-fire); }
+.noart .runes { align-self: end; margin-bottom: 4px; }
+.noart .runes i { width: calc(var(--c) * .32); height: calc(var(--c) * .32); border-radius: 50%; border: 1px solid var(--t-prop); background: #000; }
+.noart .runes i.fire { background: #a3451f; }
+/* A rune other than fire: its own picture in an empty socket (the game's filled sockets for the other elements are
+   not among the --ui-* pictures yet) */
+.runes i.has-rune, .tt-sockets i.has-rune { background: var(--rune) center / 66% 66% no-repeat, var(--ui-rune-empty) 0 0 / 100% 100% no-repeat; }
+.noart .runes i.has-rune, .noart .tt-sockets i.has-rune { background: #4f7391; }
+
+/* Weapon set marker (a .plaque): I on the set PoB calculates with, II on the swap set */
+.set {
+  position: absolute;
+  top: calc(var(--c) * -.3);
+  left: 50%;
+  translate: -50% 0;
+  font-size: max(10px, calc(var(--c) * .3));
+  z-index: 1;
+}
+.set.is-off { filter: grayscale(1) brightness(.62); }
+
+/* States */
+.slot.is-off .item, .slot.is-off .runes { filter: grayscale(.8) brightness(.72); }
+/* The same cue on an item's name where there is no picture (no install, or it failed), and on a tree jewel PoB
+   leaves out (its socket isn't allocated) */
+.slot.is-off .item-text, :is(.holder, .charm).is-off .item-text, .jewel.is-off :is(img, .item-text) { filter: grayscale(.8) brightness(.72); }
+.slot.is-corrupted::before {
+  content: "";
+  position: absolute;
+  top: 3px; right: 3px;
+  width: calc(var(--c) * .22); height: calc(var(--c) * .22);
+  background: linear-gradient(225deg, var(--t-down) 50%, transparent 50%);
+  z-index: 1;
+}
+.slot.is-hover { background-color: #1d1b17; }
+.slot.is-hover.is-filled { background: radial-gradient(closest-side, var(--rc), transparent) center / 100% 100% no-repeat, #24211b; }
+/* The game's gold selection corners on the item under the pointer and the pinned one, in every kind of cell */
+:is(.slot, .holder, .charm, .jewel).is-hover::after, :is(.slot, .holder, .charm, .jewel).is-pinned::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  pointer-events: none;
+  background:
+    var(--ui-sel-tl) 0 0 / 16px 16px no-repeat,
+    var(--ui-sel-tr) 100% 0 / 16px 16px no-repeat,
+    var(--ui-sel-bl) 0 100% / 16px 16px no-repeat,
+    var(--ui-sel-br) 100% 100% / 16px 16px no-repeat;
+}
+/* a charm cell clips what sticks out of it */
+.charm.is-hover::after, .charm.is-pinned::after { inset: 0; }
+:is(.slot, .holder, .charm, .jewel).is-pinned::after { box-shadow: inset 0 0 0 1px rgb(234 211 162 / .55); }
+.noart :is(.slot, .holder, .charm, .jewel).is-hover::after { box-shadow: inset 0 0 0 1px var(--dim); }
+.noart :is(.slot, .holder, .charm, .jewel).is-pinned::after { box-shadow: inset 0 0 0 2px var(--gold); }
+
+/* The cells with an item are buttons: none of the browser's own button look (any rule above wins over this one) */
+:where(.g-gear) :where(button.slot, button.holder, button.charm, button.jewel) {
+  margin: 0;
+  padding: 0;
+  border: 0 solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: center;
+  appearance: none;
+}
+.g-gear :is(.slot, .holder, .charm, .jewel):focus-visible, .details-bar .act:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 1px;
+}
+
+/* The belt row: life flask, three charm slots, mana flask */
+.belt-row {
+  --c: clamp(20px, calc((100cqi - 18px) / 9.3), 52px);
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  gap: calc(var(--c) * .12);
+}
+.holder {
+  position: relative;
+  display: grid;
+  width: calc(var(--c) * 1.5);
+  aspect-ratio: 128 / 176;
+  padding: 4.5% 23% 9% 13%;
+  background: var(--ui-flask-life) 0 0 / 100% 100% no-repeat;
+  cursor: pointer;
+}
+.holder.mana { padding: 4.5% 20% 9% 17%; background-image: var(--ui-flask-mana); }
+.holder img { width: 100%; height: 100%; object-fit: contain; }
+.holder.is-off img { filter: grayscale(.9) brightness(.45); }
+@container (max-width: 300px) { .g-tag { display: none; } }
+.noart .holder { background: #0b0b0c; border: 1px solid var(--line-strong); padding: 4px; }
+
+.charms {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: calc(var(--c) * 3.25);
+  aspect-ratio: 246 / 88;
+  padding: 1.6% 1.6% 3% 1.4%;
+  column-gap: 1.2%;
+  background: var(--ui-charms) 0 0 / 104.1% 109.1% no-repeat;
+}
+.charm { position: relative; display: grid; place-items: center; min-width: 0; overflow: hidden; cursor: pointer; }
+.charm > * { grid-area: 1 / 1; }
+.charm img { width: 86%; height: 86%; object-fit: contain; }
+.charm.is-off img { filter: grayscale(.85) brightness(.5); }
+.charm.is-locked { background: var(--ui-charm-lock) center / 92% 92% no-repeat; }
+/* the "!" fills the box: the 56x56 art's visible part is (6,0)-(39,47) */
+.charm .warn { width: calc(var(--c) * .3); height: calc(var(--c) * .43); margin: 2px 2px 0 0; align-self: start; justify-self: end; background: var(--ui-warn) 26.1% 0 / 169.7% 119.1% no-repeat; z-index: 1; }
+.noart .charms { background: none; gap: 3px; }
+.noart .charm { border: 1px solid var(--line-strong); background: #0b0b0c; }
+.noart .charm.is-locked { background: repeating-linear-gradient(45deg, #0b0b0c 0 4px, #1a1a1d 4px 6px); }
+.noart .charm .warn { background: none; color: var(--t-down); }
+.noart .charm .warn::after { content: "!"; font: 700 12px var(--serif); }
+
+/* A labelled section under the doll (the app's own label style): name on the left, a count or state on the right.
+   Says what is off or locked in words, so nothing depends on colour or on a long notes line. */
+.sect { width: 100%; display: grid; justify-items: center; gap: 5px; }
+.strip-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  width: 100%; padding: 0 2px 3px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.strip-head .lbl { color: var(--dim); font: 12px var(--title); letter-spacing: .06em; }
+.strip-head .note { color: var(--dim); font: 11.5px var(--font); overflow: hidden; text-overflow: ellipsis; }
+.strip-head .note b { color: var(--text); font-weight: 600; }
+/* A word on a thing that is switched off */
+.g-tag {
+  position: absolute; left: 50%; bottom: 14%; translate: -50% 0;
+  padding: 1px 4px; background: #000c; border: 1px solid var(--line-strong);
+  color: var(--text); font: 600 9px/1.2 var(--font); letter-spacing: .06em; text-transform: uppercase;
+}
+/* Jewels in the passive tree: one cell each */
+.jewels { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; --c: clamp(20px, calc((100cqi - 18px) / 9.3), 52px); }
+.jewel {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--c) * .95);
+  aspect-ratio: 1;
+  background: var(--ui-cell) 0 0 / 110.6% 110.6% no-repeat, #0b0b0c;
+  cursor: pointer;
+}
+.jewel.is-filled {
+  background: radial-gradient(closest-side, var(--rc), transparent), #0b0b0c;
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--line-strong);
+  border-image: var(--ui-slot-frame) 14 24 24 14 / 5px 9px 9px 5px / 0 4px 4px 0 stretch;
+}
+.jewel.r-rare { --rc: rgb(255 255 119 / .13); }
+.jewel.r-unique { --rc: rgb(175 96 37 / .3); }
+.jewel img { width: 100%; height: 100%; object-fit: contain; }
+.noart .jewel { border: 1px solid var(--line-strong); }
+
+/* Details of the pinned item */
+.details { min-width: 0; }
+.details-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 4px;
+  color: var(--dim);
+  font: 12px var(--font);
+}
+.details-bar .what { color: var(--text); font: 13px var(--title); letter-spacing: .03em; }
+.details-bar .pin { color: var(--gold); font: 11px var(--title); letter-spacing: .06em; }
+.details-bar .act { margin-left: auto; padding: 1px 6px; color: var(--faint); border: 1px solid var(--line); border-radius: 2px; font-size: 11px; }
+.details-bar { flex-wrap: wrap; row-gap: 2px; }
+.details-bar .what { min-width: 0; overflow-wrap: anywhere; }
+.details-bar button.act { background: none; cursor: pointer; }
+.details-bar button.act:hover { color: var(--text); border-color: var(--line-strong); }
+/* Why PoB leaves the item out: a line of its own under the bar */
+.details-bar .why { flex-basis: 100%; color: var(--faint); font-size: 11.5px; }
+.details-hint { margin: 2px 2px 0; color: var(--faint); font-size: 12px; }
+
+/* PoB's tooltip lines in the game's tooltip (.g-tt: the details and the floating one) */
+.g-tt .g-prop { color: var(--t-prop); }
+.g-tt .g-small { font-size: .86em; }
+.g-tt .g-flavour { font-style: italic; }
+.g-tt .diff-note { margin: -2px 0 4px; color: var(--faint); font-size: 11.5px; }
+.g-tt .diff li.g-wide .k { grid-column: 1 / -1; }
+/* A long magic name wraps onto a second line rather than losing its end */
+.g-tt .plate { height: auto; min-height: var(--ph); }
+.g-tt .plate > span { padding-top: 3px; padding-bottom: 3px; white-space: normal; }
+.g-tt .plate b { text-wrap: balance; }
+.g-tt .plate.long { font-size: 14px; }
+.g-tt .plate.long b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* The item under the pointer while another is pinned: floats over the window, out of the pane's way. Above the
+   dock's floating panes (999, the pane it belongs to may be one of them), under the gem picker (1100) */
+.tt.g-float { position: fixed; z-index: 1050; overflow: hidden; pointer-events: none; background: #040405; }
+
+/* Two columns once the pane is wide: inventory on the left, details beside it */
+@container (min-width: 600px) {
+  .g-gear { grid-template-columns: minmax(0, 1.5fr) minmax(230px, 1fr); align-items: start; column-gap: 12px; }
+  .inv { grid-column: 1; grid-row: 1 / span 2; }
+  .details { grid-column: 2; grid-row: 1 / span 2; }
+  .doll, .belt-row, .jewels { --c: clamp(20px, calc((60cqi - 24px) / 9.3), 52px); }
+  .g-gear .tt { font-size: 12.5px; }
+  .g-gear .diff ul { grid-template-columns: 1fr; }
+}
+/* Narrow: smaller gaps so the cells stay as big as they can */
+@container (max-width: 300px) {
+  .doll { --g: calc(var(--c) * .16); --c: clamp(18px, calc((100cqi - 12px) / 8.65), 52px); }
+  .belt-row, .jewels { --c: clamp(18px, calc((100cqi - 12px) / 8.65), 52px); }
+  .g-gear { padding: 8px 6px 10px; }
+  .g-gear .diff ul { grid-template-columns: 1fr; }
+  .g-gear .tt { font-size: 12px; }
+  .g-gear .tt-body { padding: 5px 6px 7px; }
+  .g-gear .plate.long { font-size: 12.5px; }
+  /* No install: a name in a one-cell slot drops its base and breaks inside a word rather than being cut */
+  .noart :is(.slot.mini, .slot.k-ring, .slot.k-amulet, .charm, .jewel) .item-text { padding: 0; font-size: 7px; overflow-wrap: anywhere; }
+  .noart :is(.slot.k-ring, .slot.k-amulet) .item-text small { display: none; }
+  /* room for the names of the figures */
+  .g-gear .diff { padding-left: 8px; padding-right: 8px; }
+  .g-gear .diff li { gap: 4px; }
+  .g-gear .diff li .p { min-width: 4.4em; }
+}
+
+/* No install: names in tiny slots stay inside their box */
+.noart .charm .item-text, .noart .slot.mini .item-text { font-size: 7.5px; padding: 0; }
+.noart .slot.mini .item-text small { display: none; }

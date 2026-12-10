@@ -1,7 +1,7 @@
 // What the window asks of the Rust side (app/src-tauri/src/main.rs), and the shapes that come back.
 // The tree shapes are the engine's own: src/Ext/Engine/Tree.lua.
 
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export interface EngineStatus {
@@ -87,8 +87,13 @@ export interface TreeState {
   jewels: [id: number, image: string][];
   /** The large images behind the tree, in drawing order. */
   backdrop: Backdrop[];
-  /** Ascendancies PoB leaves out because another stands in their place. */
+  /** Ascendancies not drawn: those PoB leaves out because another stands in their place, and once the build has
+   *  an ascendancy, every other one, as in the game. */
   hiddenAscendancies: string[];
+  /** The ascendancies whose nodes the engine moved into the circle in the middle of the tree: the build's own, and
+   *  the one whose nodes it uses (Abyssal Lich uses Lich's, which keep the name "Lich"). Empty without an
+   *  ascendancy. Node positions depend on it, so the tree must be asked for again if the ascendancy changes. */
+  ownAscendancies: string[];
   points: { used: number; max: number; ascendancyUsed: number; ascendancyMax: number };
   className: string;
   ascendancy?: string;
@@ -114,6 +119,8 @@ export interface Summary {
   ascendancy: string;
   level: number;
   allocatedNodes: number;
+  /** PoB's output for the main skill, by its own names ("Life", "CombinedDPS", ...), and `MinionCombinedDPS`: the
+   *  minion's CombinedDPS when the main skill is a minion skill (the player's own is 0 for it), absent otherwise. */
   stats: Record<string, number | undefined>;
   /** PoB's sidebar, top to bottom: [label, value] with PoB's colour codes, false for a gap. */
   sidebar: ([label: string, value: string] | false)[];
@@ -129,6 +136,28 @@ export interface Gem {
   /** A PoB colour code, such as "^x7070FF". */
   color?: string;
   support: boolean;
+  /** Where the gem is in its group, counted from 1. A gem is addressed by its group's index and this. */
+  slot: number;
+  /** PoB's key in its gem data, such as "Metadata/Items/Gems/SkillGemFireball". Absent for a skill an item or the tree grants. */
+  id?: string;
+  /** The gem's id in the game's BaseItemTypes table, which its art is found by. Not always `id`. */
+  gameId?: string;
+  /** The id of the skill the gem grants, such as "FireballPlayer". */
+  skillId?: string;
+  /** The skill's icon in the game files, such as "Art/2DArt/SkillIcons/SorceressGreaterFireball.dds". Supports have none. */
+  icon?: string;
+  /** The attribute the gem belongs to, which colours it: red, green, blue. Absent for a gem of none of them (white). */
+  attr?: "Str" | "Dex" | "Int";
+  tier?: number;
+  /** The highest level the gem reaches without corruption. */
+  maxLevel?: number;
+  /** How many of it PoB counts, for minions and the like; 1 for most gems. */
+  count: number;
+  /** Present when PoB records it for the gem. */
+  corrupted?: boolean;
+  /** PoB's tooltip for the gem, as its Skills tab shows it, in the shape of `ItemSlot.lines`. Absent when PoB has no
+   *  gem data for it. */
+  lines?: ([text: string, size: number] | false)[];
 }
 
 export interface SkillGroup {
@@ -138,6 +167,13 @@ export interface SkillGroup {
   enabled: boolean;
   /** The group the sidebar's numbers and node power are for. */
   main: boolean;
+  /** What grants the skill, as PoB writes it: "Item:<item id>:<item name>", "Tree:<node id>", "Default Attack" (a
+   *  weapon's own attack), "Explode" or "Thorns". Absent for gems the build put in itself. */
+  source?: string;
+  /** The weapon sets the group's skills can be used in: [1, 2], [1] or [2]. */
+  weaponSets: (1 | 2)[];
+  /** The group counts towards Full DPS: it is ticked for it and enabled. */
+  fullDPS: boolean;
   gems: Gem[];
 }
 
@@ -146,20 +182,49 @@ export interface ItemSlot {
   label: string;
   /** The passive node a jewel sits in. */
   socket?: number;
+  /** PoB's calculation uses the item now. False for the weapon set not in use, a jewel socket that isn't
+   *  allocated or that the item doesn't have, Ring 3 without the slot, an item another one disables, a flask or
+   *  charm that isn't switched on (`on`), and a charm beyond `Sheet.inventory.charmSlots`. */
   active: boolean;
+  /** A flask's or charm's "Activate" box. Absent for other slots. */
+  on?: boolean;
+  /** 1 or 2 for the weapon slots, their swap slots ("Weapon 1 Swap") and the jewel sockets of both. */
+  weaponSet?: 1 | 2;
+  /** For a jewel socket on an item ("Weapon 1 Jewel Socket 1"): the item's slot. */
+  parent?: string;
   name: string;
   title?: string;
   base?: string;
+  /** The base's id in the game's BaseItemTypes table, such as "Metadata/Items/Weapons/OneHandWeapons/Wands/FourWand3":
+   *  what its art and size in the inventory are found by. */
+  baseId?: string;
   type?: string;
   rarity?: string;
+  quality?: number;
+  corrupted: boolean;
+  /** How many rune sockets the item has. */
+  sockets: number;
+  /** What is in them, in socket order: a rune's (or soul core's) name, false for an empty socket. As long as `sockets`. */
+  runes: (string | false)[];
   /** PoB's own tooltip: [text with colour codes, font size] per line, false for a separator. */
   lines: ([text: string, size: number] | false)[];
+}
+
+/** What the inventory looks like for the build. */
+export interface Inventory {
+  /** The weapon set PoB's calculation uses: the main skill's, or the Items tab's I/II when the skill works in both. */
+  weaponSet: 1 | 2;
+  /** How many charms PoB applies, 0 to 3: what the belt (and anything else) gives. Ticked charms beyond it do nothing. */
+  charmSlots: number;
+  /** PoB shows the third ring slot: something grants it. */
+  ring3: boolean;
 }
 
 /** The parts of a build beside the tree (src/Ext/Engine/Sheet.lua). */
 export interface Sheet {
   skills: SkillGroup[];
   items: ItemSlot[];
+  inventory: Inventory;
   config: ConfigSection[];
   calcs: CalcSection[];
 }
@@ -253,6 +318,111 @@ export interface Power {
   engines: number;
 }
 
+/** Spirit gems are the active gems cut from Uncut Spirit Gems, and persistent buffs from elsewhere. */
+export type GemKind = "active" | "spirit" | "support";
+
+/** One gem PoB knows (src/Ext/Engine/Gems.lua). */
+export interface GemInfo {
+  /** The gem's key in PoB's data: what the other gem requests take. */
+  id: string;
+  /** The game's own id, which differs from `id` for most gems. */
+  gameId: string;
+  skillId: string;
+  name: string;
+  kind: GemKind;
+  tier?: number;
+  /** PoB's tag names, sorted: "fire", "projectile", "spell"... */
+  tags: string[];
+  /** The tags as the game writes them under the gem's name. */
+  tagString?: string;
+  gemType?: string;
+  family?: string;
+  lineage: boolean;
+  /** The weapons the gem needs, as the game lists them. */
+  weapon?: string;
+  /** The gem's colour as an attribute; absent for white gems. */
+  attr?: Attribute;
+  reqStr?: number;
+  reqDex?: number;
+  reqInt?: number;
+  /** The character level the gem's first level needs. */
+  levelReq?: number;
+  maxLevel?: number;
+  /** PoB's name for the skill's icon; supports have none. */
+  icon?: string;
+  /** Not a gem but a skill an item or the passive tree gives. PoB's gem list doesn't offer these. */
+  granted?: "item" | "tree";
+  legacy?: true;
+}
+
+export interface GemCatalog {
+  gems: GemInfo[];
+  /** The stats gems can be ranked by: the Skills tab's "Sort gems by DPS" list. */
+  stats: PowerStat[];
+  /** The build's own choice among them. */
+  stat: string;
+}
+
+/** One socket of a skill group, as the gem requests address it. */
+export interface GemSocket {
+  /** The group, counted from 1 (SkillGroup.index), or "new" for the first gem of a new group. */
+  group: number | "new";
+  /** The socket, counted from 1 (Gem.slot); one past the group's last gem is a new socket. 1 for group "new". */
+  slot: number;
+}
+
+/** The level every gem of a ranking is worked out at: "current" is the level of the gem in the socket. */
+export type GemLevel = "max" | "character" | "current" | number;
+
+/**
+ * What a ranking measures: "main" is the build's main skill, as PoB's gem list does, so most supports change
+ * nothing in a group that isn't the main skill; "group" is the socket's own group, as if it were the main skill.
+ */
+export type GemMeasure = "main" | "group";
+
+/** How to rank the gems for one socket; a field left out is left to the socket and the build. */
+export interface GemRankOptions {
+  /** A socket holding a gem ranks gems of its kind; a new socket ranks supports unless told "active". Leave it out
+   *  for group "new": a new group always ranks active gems, and the engine refuses "active" or "support" there. */
+  kind?: "active" | "support" | null;
+  /** One of GemCatalog.stats; the build's own choice when left out. */
+  stat?: string | null;
+  /** The build's default gem level setting when left out. */
+  level?: GemLevel | null;
+  /** "main" when left out. */
+  measure?: GemMeasure | null;
+}
+
+export interface GemRow {
+  id: string;
+  /** The stat with this gem in the socket; absent when PoB's number isn't finite. */
+  value?: number;
+  /** false when the gem can't work there; `reason` then says why. */
+  usable: boolean;
+  reason?: string;
+}
+
+/** The gems that could go into one socket, ranked as PoB's gem list does. */
+export interface GemPower {
+  ticket: number;
+  /** "new" is the first gem of a new skill group. */
+  kind: "active" | "support" | "new";
+  group: number | "new";
+  slot: number;
+  /** The id of the gem in the socket now. */
+  current?: string;
+  stat: string;
+  measure: GemMeasure;
+  /** The stat as the build is now: of the main skill, or of the group's own with measure "group". */
+  base?: number;
+  /** Supports that can support a skill of the group; empty for active sockets. */
+  canSupport: string[];
+  /** Usable gems by value, best first, then the others. */
+  rows: GemRow[];
+  ms: number;
+  engines: number;
+}
+
 /** What allocating a node (or deallocating an allocated one) would change, as PoB's tree tooltip says it. */
 export interface NodePreview {
   /** "deallocate" for an allocated node, "granted" for a node an item grants (previewed as removed). */
@@ -268,6 +438,73 @@ export interface NodePreview {
 }
 
 export type EditOp = "alloc" | "dealloc" | "undo" | "redo";
+
+/**
+ * The game's own pictures, read from the player's Path of Exile 2 install while the app runs (app/gameart,
+ * src-tauri/src/gameart.rs). Nothing of the game is in the repository. `artUrl(art, path)` gives a picture's address.
+ *
+ * Finding the picture of:
+ * - an item base: `art.bases[item.baseId]` is `[w, h, path]`, w x h its size in inventory cells (ItemSlot.baseId);
+ * - a unique: `art.uniques[item.title]?.[0]` (a few uniques have several pictures, one per variant; the first is
+ *   the usual one); its size is its base's;
+ * - a socketed rune or soul core: its name -> `art.runes[name]`, a base id -> `art.bases[baseId]`;
+ * - a support gem, or an active gem as an item: `art.bases[gem.gameId]`, 1 x 1;
+ * - a skill icon: `gem.icon` is a path already ("Art/2DArt/SkillIcons/SorceressGreaterFireball.dds"): `artUrl(art, gem.icon)`.
+ *
+ * Pictures are PNG at the game's own size: 108 px for one cell and 104 more for each further cell (1x1 108x108,
+ * 2x1 212x108, 2x2 212x212, 1x3 108x316, 2x3 212x316, 2x4 212x420; a few are smaller), skill icons 64x64. A flask
+ * is stored as three layers and comes as one picture of the full flask, 105x212. Fit a picture into its cells
+ * (object-fit: contain). A picture the game hasn't got answers 404, so an <img> fires `error`: show the text instead.
+ *
+ * Addresses hold `key`, and stop working when the game is patched while the app runs. So when a picture fails, call
+ * `api.gameArt()` again (it answers at once while nothing changed): if `key` changed, make every address again from
+ * the new answer; if not, the game really hasn't that picture.
+ */
+export interface GameArt {
+  /** Pictures can be loaded: `key` is set. */
+  available: boolean;
+  /** Why there are no pictures ("Path of Exile 2 wasn't found; set POE2_PATH to its folder"), or why the maps
+   *  below are empty although pictures load (skill icons need no map). */
+  reason?: string;
+  /** The version of the game the addresses are for; it changes when the game is patched. */
+  key?: string;
+  /** Item base id -> [width in cells, height in cells, art path]. */
+  bases: Record<string, [w: number, h: number, path: string]>;
+  /** Unique name -> its art paths. */
+  uniques: Record<string, string[]>;
+  /** Rune or soul core name -> its base id in `bases`. */
+  runes: Record<string, string>;
+  /** The tabs of the game's Gemcutting window, in the window's order; empty without the maps. */
+  tabs: GemTab[];
+  /** A gem's `gameId` -> the tabs it is on, as indexes into `tabs`; a gem on no tab is left out. */
+  gemTabs: Record<string, number[]>;
+  /** A support gem's `gameId` -> the round icon it has in a support socket, an art path for `artUrl`. */
+  supports: Record<string, string>;
+}
+
+/** One tab of the game's Gemcutting window ("Elemental", "Mace"...). Its pictures are interface pictures, named as
+ *  the game's data names them: `artUrl(art, uiArtPath(tab.icon))`. A picture the game's data names wrongly is "":
+ *  show the tab without it. */
+export interface GemTab {
+  id: string;
+  name: string;
+  icon: string;
+  background: string;
+}
+
+/** The art path of one of the game's interface pictures, from the name the game's data gives it:
+ *  "Art/2DArt/UIImages/InGame/Common/Separator" is the file "Art/Textures/Interface/2D/2DArt/UIImages/InGame/Common/Separator.dds". */
+export function uiArtPath(name: string): string {
+  const bare = name.replace(/\.dds$/i, "");
+  return `Art/Textures/Interface/2D/${bare.replace(/^Art\//i, "")}.dds`;
+}
+
+/** The address of one of the game's pictures, for an <img> or a CSS url(), in any window of the app; null when the
+ *  game's pictures can't be loaded. `path` is the game's own, in any case: "Art/2DItems/Rings/Basetypes/AmethystRing.dds".
+ *  The game's fonts have addresses too, for an @font-face: "Art/2DArt/Fonts/fontin-smallcaps.ttf". */
+export function artUrl(art: GameArt, path: string): string | null {
+  return art.available && art.key ? convertFileSrc(`${art.key}/${path}`, "gameart") : null;
+}
 
 export const api = {
   status: () => invoke<EngineStatus>("status"),
@@ -286,8 +523,35 @@ export const api = {
   setMainSkill: (index: number) => invoke<Edited>("set_main_skill", { index }),
   /** `value`: true or false for a check, a number or "" (empty) for a number, the 1-based choice for a list. */
   setConfig: (name: string, value: boolean | number | "") => invoke<Edited>("set_config", { var: name, value }),
+  gemCatalog: () => invoke<GemCatalog>("gem_catalog"),
+  /**
+   * Ranks the gems for one socket: `group` counts from 1 or is "new", `slot` counts from 1 and one past the
+   * group's last gem is a new socket. Null when a newer ranking overtook this one while it waited for the engines.
+   */
+  gemPower: (group: number | "new", slot: number, options: GemRankOptions, ticket: number) =>
+    invoke<GemPower | null>("gem_power", { group, slot, options, ticket }),
+  /**
+   * Puts a gem into a socket as PoB's gem box does; group "new" makes a new skill group for it. With the `level`
+   * of the ranking it came from, it goes in at the level it was worked out at. Undo takes it back.
+   */
+  setGem: (group: number | "new", slot: number | null, gemId: string, level: GemLevel | null = null) =>
+    invoke<Edited>("set_gem", { group, slot, gemId, level }),
+  /**
+   * PoB's tooltip for a gem that isn't in a socket, as its gem list shows it: the shape of `Gem.lines`. `level` is
+   * the one a ranking was made at, with the socket's own level as a number where that was "current"; null is the
+   * build's own setting. It rejects when the engine has no tooltip for the gem: show the gem without one then.
+   */
+  gemTooltip: (gemId: string, level: Exclude<GemLevel, "current"> | null = null) => invoke<{ lines: ([text: string, size: number] | false)[] }>("gem_tooltip", { gemId, level }),
+  /** Changes a gem's level (1 to 99), quality (0 to 99) or whether it is enabled; null leaves that as it is. */
+  editGem: (group: number, slot: number, change: { level?: number; quality?: number; enabled?: boolean }) =>
+    invoke<Edited>("edit_gem", { group, slot, level: change.level ?? null, quality: change.quality ?? null, enabled: change.enabled ?? null }),
+  /** Takes a gem out of its group; the gems after it move up. */
+  removeGem: (group: number, slot: number) => invoke<Edited>("remove_gem", { group, slot }),
   /** One file of the tree's artwork: a DDS texture, already decompressed, or a PNG. */
   treeArt: (version: string, file: string) => invoke<ArrayBuffer>("tree_art", { version, file }),
+  /** The game's pictures of items and gems (see GameArt). The first call after a patch or a PoB update takes a second
+   *  or two; it rejects with "the engines are still starting" until they are, unless it was answered before. */
+  gameArt: () => invoke<GameArt>("game_art"),
   /** Closes the window of a pane that was popped out; `id` is the one in the address the window was opened with. */
   closePopout: (id: string) => invoke<void>("close_popout", { id }),
 };

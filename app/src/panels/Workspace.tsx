@@ -25,12 +25,16 @@ export interface Pane {
 export interface WorkspaceHandle {
   /** Closes the pane, or puts it back where it was to start with. */
   toggle(pane: PaneId): void;
+  /** Closes the pane if it is open, wherever it is. */
+  close(pane: PaneId): void;
   /** Back to the arrangement the app comes with. */
   reset(): void;
 }
 
 interface Props {
   panes: Record<PaneId, Pane>;
+  /** A closed pane is being put back (from Layout or a box's "+"), in the same step as it appears. */
+  onAdd(pane: PaneId): void;
   /** Which panes are in the workspace, in front or behind a tab. */
   onOpen(open: ReadonlySet<PaneId>): void;
   /** The windows the workspace has panes in: the main one, then the pop-outs. */
@@ -154,8 +158,18 @@ function MenuButton({ label, title, items }: { label: ReactNode; title: string; 
   );
 }
 
-/** The right end of a box's header: what the pane in front has to say, and what can be done with the box. */
-function BoxActions({ api, group, activePanel, panels }: IDockviewHeaderActionsProps) {
+/**
+ * What the pane in front of a box has to say. It is a header part of its own, not a child of the buttons' part, so that
+ * it can give way on its own: in a narrow box it goes before the title or the buttons lose any room (see dock.css).
+ */
+function BoxAside({ activePanel }: IDockviewHeaderActionsProps) {
+  const shared = useContext(SharedContext);
+  const aside = activePanel && shared?.panes[activePanel.id as PaneId]?.aside;
+  return aside ? <div className="pane-aside">{aside}</div> : null;
+}
+
+/** The right end of a box's header: what can be done with the box. */
+function BoxActions({ api, group, panels }: IDockviewHeaderActionsProps) {
   const shared = useContext(SharedContext);
   if (!shared) return null;
   const closed = PANES.filter((pane) => !shared.open.has(pane));
@@ -168,7 +182,6 @@ function BoxActions({ api, group, activePanel, panels }: IDockviewHeaderActionsP
   const maximised = api.isMaximized();
   return (
     <div className="dock-actions">
-      {activePanel && shared.panes[activePanel.id as PaneId]?.aside && <div className="pane-aside">{shared.panes[activePanel.id as PaneId].aside}</div>}
       {closed.length > 0 && <MenuButton label={<Icon name="add" />} title="Add a closed pane here, as a tab" items={closed.map((pane) => ({ label: PANE_TITLE[pane], action: () => shared.add(pane, group) }))} />}
       <MenuButton label={<Icon name="more" />} title="Pop out, float or close" items={more} />
       {where === "grid" && (
@@ -239,7 +252,7 @@ function placeOf(group: DockviewGroupPanel, groups: DockviewGroupPanel[]): Place
  * floating over the rest, maximised, or in a window of its own. The arrangement is the app's own until the user
  * changes it; from then on it is theirs and kept between sessions.
  */
-export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({ panes, onOpen, onWindows, onMoved }, ref) {
+export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({ panes, onAdd, onOpen, onWindows, onMoved }, ref) {
   const root = useRef<HTMLDivElement>(null);
   const dock = useRef<DockviewApi | null>(null);
   const [open, setOpen] = useState<ReadonlySet<PaneId>>(() => new Set(PANES));
@@ -258,8 +271,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
   const floatedFrom = useRef(new WeakMap<DockviewGroupPanel, Place>());
   /** A change of ours that looks after the widths itself is being made. */
   const minding = useRef(0);
-  const handlers = useRef({ onOpen, onWindows, onMoved });
-  handlers.current = { onOpen, onWindows, onMoved };
+  const handlers = useRef({ onAdd, onOpen, onWindows, onMoved });
+  handlers.current = { onAdd, onOpen, onWindows, onMoved };
 
   /** Runs a change of our own. The dock reports changes a moment later, all at once. */
   const quietly = useCallback((change: () => void) => {
@@ -340,7 +353,20 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     else settle();
   }, []);
 
-  const load = useCallback((layout: SerializedDockview) => quietly(() => dock.current?.fromJSON(layout, { reuseExistingPanels: true })), [quietly]);
+  /** Tells the app which panes are in the workspace. */
+  const panesChanged = useCallback(() => {
+    const api = dock.current;
+    if (!api) return;
+    const now = new Set(api.panels.map((panel) => panel.id as PaneId));
+    setOpen(now);
+    handlers.current.onOpen(now);
+  }, []);
+
+  const load = useCallback((layout: SerializedDockview) => {
+    quietly(() => dock.current?.fromJSON(layout, { reuseExistingPanels: true }));
+    // The dock tells of the panes it takes away, but not of those an arrangement keeps
+    panesChanged();
+  }, [quietly, panesChanged]);
 
   const loadDefault = useCallback(() => {
     const element = root.current;
@@ -357,11 +383,6 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     custom.current = false;
     arrangement.current = null;
 
-    const panesChanged = () => {
-      const now = new Set(api.panels.map((panel) => panel.id as PaneId));
-      setOpen(now);
-      handlers.current.onOpen(now);
-    };
     const windowsChanged = () => handlers.current.onWindows([window, ...api.getPopouts().map((popout) => popout.window)]);
     const keep = () => {
       // A maximised box isn't part of what is kept: the arrangement is saved again when it goes back
@@ -458,7 +479,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     panesChanged();
     wasOutside = treeOutside();
     windowsChanged();
-  }, [quietly, loadDefault, keepingWidths]);
+  }, [quietly, loadDefault, keepingWidths, panesChanged]);
 
   // Until the user arranges the panes themselves, the arrangement is the one for the width at hand
   useEffect(() => {
@@ -485,6 +506,8 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     const add = (pane: PaneId, group?: DockviewGroupPanel) => {
       const api = dock.current;
       if (!api || api.getPanel(pane)) return;
+      // Before the dock tells of the new pane, so that the app takes both in at once
+      handlers.current.onAdd(pane);
       const beside = neighbour(pane, new Set(api.panels.map((panel) => panel.id as PaneId)));
       const panel = () =>
         api.addPanel({
@@ -540,18 +563,26 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
     };
   }, [panes, open, maximised, keepingWidths]);
 
-  useImperativeHandle(ref, () => ({
-    toggle: (pane) => {
+  useImperativeHandle(ref, () => {
+    const close = (pane: PaneId) => {
       const panel = dock.current?.getPanel(pane);
-      if (panel) shared.close(panel.group, pane);
-      else shared.add(pane);
-    },
-    reset: () => {
-      forgetLayout();
-      custom.current = false;
-      loadDefault();
-    },
-  }), [shared, loadDefault]);
+      if (!panel) return;
+      // The dock lets go of a box that fills the window whenever a box leaves the grid (a pop-out's place too):
+      // another box filling it goes on filling it
+      const filling = dock.current?.groups.find((group) => group !== panel.group && group.api.isMaximized());
+      shared.close(panel.group, pane);
+      if (filling && dock.current?.groups.includes(filling) && !filling.api.isMaximized()) filling.api.maximize();
+    };
+    return {
+      toggle: (pane) => (dock.current?.getPanel(pane) ? close(pane) : shared.add(pane)),
+      close,
+      reset: () => {
+        forgetLayout();
+        custom.current = false;
+        loadDefault();
+      },
+    };
+  }, [shared, loadDefault]);
 
   return (
     <div className="workspace" ref={root}>
@@ -559,6 +590,7 @@ export const Workspace = forwardRef<WorkspaceHandle, Props>(function Workspace({
         <DockviewReact
           components={COMPONENTS}
           defaultTabComponent={PaneTab}
+          leftHeaderActionsComponent={BoxAside}
           rightHeaderActionsComponent={BoxActions}
           watermarkComponent={Empty}
           theme={THEME}

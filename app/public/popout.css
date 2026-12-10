@@ -1,0 +1,11 @@
+/* The pop-out page's own style (popout.html). A file of its own, not a <style> in the page: Tauri puts a nonce on
+   every <style> of an HTML file it serves under a CSP, and a nonce in a page's policy turns off 'unsafe-inline',
+   which would refuse the <style> elements the app adds to the window later (the game's art and fonts, the dock's
+   copies of the main window's styles). */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  /* The app's background, so the window doesn't open white */
+  background: #09090a;
+}

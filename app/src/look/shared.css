@@ -1,0 +1,178 @@
+/* The game's look, shared by the Gear, Skills and gem picker panes (the design: look.css of the Stage 4 kit).
+   This file: the tokens the look adds to styles.css, and the pieces two panes use (gold plaque, item and gem
+   tooltip with its name plate, sockets in a tooltip, what-changes lists, the game's button). Each pane has its own
+   file beside this one: gear.css, skills.css, picker.css. All four are imported once, by main.tsx, so that the dock
+   copies them into every pop-out window.
+
+   Pictures
+   Every picture is a variable `--ui-…`, set for each window by src/gameart (the list: UI_PICTURES in
+   gameart/pictures.ts), from the player's own install. Item, gem and skill pictures are per element: an <img>
+   (GameImg) or an inline `--icon`. The game pads its textures to a multiple of 4 px on the right and bottom, so
+   pieces are drawn with background sizes that crop the padding (file size / picture size) and tiles go through
+   border-image slices that leave it out.
+
+   No install
+   <html> then has the class `noart` and every --ui-* is `none`: each piece that needs another look has a
+   `.noart …` rule right after it.
+
+   Two rules for these files
+   - Class names must not clash with the app's (styles.css): this is why the game's button is .g-btn (not .btn),
+     the word on a thing switched off .g-tag (not .tag), the Gear pane .g-gear (not .gear), the picker's gem cells
+     .gc-gem… (not .gem…), a row of the comparison .cmp-row (not .row), a hint .g-hint (not .hint).
+   - A rule must not set a shorthand with a var() in it and one of that shorthand's own parts next to it
+     ("border: 1px solid var(--x)" with "border-image: …", "font: 12px var(--f)" with "font-variant-numeric"): the
+     dock copies a rule into a pop-out as text while developing, and such a rule loses the shorthand there. Spell
+     out the parts (border-width, border-style, border-color).
+
+   Cost: flat pictures, no filters except grayscale on things not in use, no blur, no animation. */
+
+:root {
+  /* styles.css has --bg … --bad, --font and --title (Fontin SmallCaps first); the look adds: */
+  --serif: "Fontin", Georgia, serif;
+
+  /* PoB's own text colours (its ^x codes), which are the game's */
+  --r-normal: #c8c8c8;
+  --r-magic: #8888ff;
+  --r-rare: #ffff77;
+  --r-unique: #af6025;
+  --r-gem: #1aa29b;
+  --t-prop: #7f7f7f;
+  --t-value: #c8c8c8;
+  --t-mod: #8888ff;
+  --t-rune: #b8daf1;
+  --t-down: #dd0022;
+  --t-up: #33ff77;
+  --a-str: #e05030;
+  --a-dex: #70ff70;
+  --a-int: #7070ff;
+}
+
+/* A gold plaque with a numeral (weapon set, tier): GemcuttingNew/BookmarkEmpty, text on top */
+.plaque {
+  display: inline-grid;
+  place-content: center;
+  min-width: 2.2em;
+  height: 1.55em;
+  padding: 0 .35em .06em;
+  background: var(--ui-plaque) 0 0 / 111.8% 118.2% no-repeat, #8a7344;
+  color: #2b1e0c;
+  font: 1em/1 var(--serif);
+  letter-spacing: .02em;
+  text-shadow: 0 1px 0 rgb(255 236 180 / .35);
+  border-radius: 1px;
+}
+.noart .plaque { background: #8a7344; }
+
+/* Item and gem tooltip, as the game draws it: a name plate, then centred text on black.
+   The rarity is a class on it: r-normal (none), r-magic, r-rare, r-unique, r-gem. */
+.tt {
+  --rc: var(--r-normal);
+  width: 100%;
+  background: rgb(4 4 5 / .97);
+  border: 1px solid #2c271f;
+  font: 13px/1.32 var(--serif);
+  color: var(--t-value);
+  text-align: center;
+}
+.tt.r-magic { --rc: var(--r-magic); }
+.tt.r-rare { --rc: var(--r-rare); }
+.tt.r-unique { --rc: var(--r-unique); }
+.tt.r-gem { --rc: var(--r-gem); }
+
+/* The name plate: three pieces. The middle tile goes through border-image so the file's padding is left out.
+   Markup: <div class="plate two"><span><span><b>Title</b><b>Base</b></span></span></div> (`two` for two lines). */
+.plate {
+  --pl: var(--ui-plate-normal-l); --pm: var(--ui-plate-normal-m); --pr: var(--ui-plate-normal-r);
+  --ph: 32px;
+  display: grid;
+  grid-template-columns: calc(var(--ph) * .86) 1fr calc(var(--ph) * .86);
+  height: var(--ph);
+  color: var(--rc);
+  font: 16px/1.05 var(--title);
+  letter-spacing: .02em;
+  background: #15130f;
+}
+.plate.two { --ph: 44px; grid-template-columns: calc(var(--ph) * .9) 1fr calc(var(--ph) * .9); }
+.r-magic .plate { --pl: var(--ui-plate-magic-l); --pm: var(--ui-plate-magic-m); --pr: var(--ui-plate-magic-r); }
+.r-rare .plate { --pl: var(--ui-plate-rare-l); --pm: var(--ui-plate-rare-m); --pr: var(--ui-plate-rare-r); }
+.r-unique .plate { --pl: var(--ui-plate-unique-l); --pm: var(--ui-plate-unique-m); --pr: var(--ui-plate-unique-r); }
+.r-gem .plate { --pl: var(--ui-plate-gem-l); --pm: var(--ui-plate-gem-m); --pr: var(--ui-plate-gem-r); }
+.plate::before, .plate::after { content: ""; }
+.plate::before { background: var(--pl) 0 0 / 114% 109% no-repeat; }
+.plate::after { background: var(--pr) 0 0 / 114% 109% no-repeat; }
+.plate > span {
+  display: grid;
+  place-content: center;
+  min-width: 0;
+  padding: 0 2px;
+  border: 0 solid transparent;
+  border-image: var(--pm) 0 9 8 0 fill / 0 4px 4px 0 / 0 4px 4px 0 round;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+}
+.plate > span > span { display: flex; flex-direction: column; align-items: center; max-width: 100%; overflow: hidden; }
+.plate b { display: block; max-width: 100%; overflow: hidden; font-weight: 400; text-overflow: ellipsis; }
+.noart .plate { background: #15130f; border-bottom: 1px solid color-mix(in srgb, var(--rc) 45%, transparent); }
+
+.tt-body { padding: 6px 10px 8px; }
+.tt-body p { margin: 0; }
+.tt-sep {
+  height: 9px;
+  margin: 3px 8%;
+  background: var(--ui-sep) center / 100% 100% no-repeat;
+  opacity: .8;
+}
+.noart .tt-sep { height: 1px; margin: 6px 12%; background: color-mix(in srgb, var(--rc) 35%, transparent); }
+/* Rune sockets in a tooltip line: <span class="tt-sockets"><i class="fire"></i><i></i></span> */
+.tt-sockets { display: inline-flex; gap: 3px; vertical-align: -5px; }
+.tt-sockets i { width: 18px; height: 18px; background: var(--ui-rune-empty) center / 100% no-repeat; border-radius: 50%; }
+.tt-sockets i.fire { background-image: var(--ui-rune-fire); }
+.noart .tt-sockets i { border: 1px solid var(--t-prop); }
+.noart .tt-sockets i.fire { background: #a3451f; }
+
+/* A tooltip that floats over a pane, like the game's */
+.tt-float {
+  position: absolute;
+  z-index: 5;
+  width: min(320px, calc(100% - 16px));
+  box-shadow: 0 2px 6px rgb(0 0 0 / .7);
+}
+
+/* What the build loses without the item: PoB's numbers in the app's own type, aligned */
+.diff { padding: 7px 10px 9px; border-top: 1px solid #221e18; text-align: left; font: 12px/1.3 var(--font); }
+.diff-head { margin: 0 0 4px; color: var(--dim); font: 12px var(--title); letter-spacing: .04em; }
+.diff ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); column-gap: 14px; margin: 0; padding: 0; list-style: none; }
+.diff li { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; font-variant-numeric: tabular-nums; }
+.diff li .k { color: var(--dim); }
+.diff li .v { text-align: right; }
+.diff li .p { min-width: 5.2em; text-align: right; }
+.diff li.down .v, .diff li.down .p { color: var(--t-down); }
+.diff li.up .v, .diff li.up .p { color: var(--t-up); }
+
+/* A gem's tooltip (PoB's), and what putting the gem in would change */
+.tt-gem .tags { color: var(--t-prop); }
+.tt-gem .desc { color: #a9a294; font-style: italic; }
+.tt-cmp { padding: 7px 10px 9px; border-top: 1px solid #221e18; text-align: left; font: 12px/1.35 var(--font); }
+.tt-cmp .cmp-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; font-variant-numeric: tabular-nums; }
+.tt-cmp .cmp-row .k { color: var(--dim); }
+.tt-cmp .cmp-row .up { color: var(--t-up); }
+.tt-cmp .cmp-row .down { color: var(--t-down); }
+.tt-cmp .g-hint { margin-top: 5px; color: var(--faint); }
+
+/* The game's button (GemcuttingNew/CategoryButton…): .is-hover, .is-on */
+.g-btn {
+  display: inline-grid;
+  place-content: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  background: var(--ui-button) 0 0 / 102.9% 120% no-repeat, #2a2720;
+  color: #b9ad90;
+  font: 12px/1 var(--title);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.g-btn:hover, .g-btn.is-hover { background-image: var(--ui-button-hover); color: var(--gold-bright); }
+.g-btn.is-on { background-image: var(--ui-button-on); color: var(--gold-bright); }
+.noart .g-btn { border: 1px solid var(--line-strong); background: var(--raised); }

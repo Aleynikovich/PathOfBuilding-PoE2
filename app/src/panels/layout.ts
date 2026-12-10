@@ -1,10 +1,17 @@
 // The panes of the workspace, how they are arranged to start with, and the arrangement the user has saved.
 
-import { Orientation, type SerializedDockview } from "dockview-react";
+import { Orientation, type SerializedDockview, type SerializedFloatingGroup, type SerializedGridObject } from "dockview-react";
 
 export type PaneId = "stats" | "gear" | "tree" | "skills" | "power" | "calcs" | "config";
 
 export const PANES: PaneId[] = ["stats", "gear", "tree", "skills", "power", "calcs", "config"];
+
+/**
+ * Panes the app starts without, saved arrangements included. The best next nodes are node power, which is off at
+ * every start, as PoB's "Show Node Power" is; opening the pane turns it on. The pane keeps its place in LAYOUTS,
+ * which is where it goes back in.
+ */
+export const START_CLOSED: PaneId[] = ["power"];
 
 export const PANE_TITLE: Record<PaneId, string> = {
   stats: "Stats",
@@ -129,17 +136,25 @@ function panelState(pane: PaneId): SerializedDockview["panels"][string] {
 /** The arrangement a workspace of this size starts with, in the form the dock loads. */
 export function defaultLayout(width: number, height: number): SerializedDockview {
   const layout = LAYOUTS.find((entry) => width >= entry.from) ?? LAYOUTS[LAYOUTS.length - 1];
-  const fixed = layout.columns.filter((column) => column.width !== null);
+  // A column left without panes goes, and the tree has its room
+  const starts = (pane: PaneId) => !START_CLOSED.includes(pane);
+  const shown = layout.columns.flatMap((column): Column[] => {
+    const top = column.top.filter(starts);
+    const bottom = column.bottom?.filter(starts) ?? [];
+    if (top.length === 0) return bottom.length > 0 ? [{ width: column.width, top: bottom }] : [];
+    return [{ ...column, top, bottom: bottom.length > 0 ? bottom : undefined }];
+  });
+  const fixed = shown.filter((column) => column.width !== null);
   // What the fixed columns may take together, leaving the tree its minimum
   const room = Math.max(width - MIN_TREE, fixed.length * MIN_WIDTH);
   const wanted = fixed.reduce((sum, column) => sum + column.width!, 0);
   const squeeze = Math.min(1, room / wanted);
-  const widths = layout.columns.map((column) => (column.width === null ? null : Math.max(MIN_WIDTH, Math.floor(column.width * squeeze))));
+  const widths = shown.map((column) => (column.width === null ? null : Math.max(MIN_WIDTH, Math.floor(column.width * squeeze))));
   const taken = widths.reduce<number>((sum, value) => sum + (value ?? 0), 0);
 
   let group = 0;
   const box = (panes: PaneId[], size: number) => ({ type: "leaf" as const, size, data: { id: `box-${++group}`, views: panes, activeView: panes[0] } });
-  const columns = layout.columns.map((column, index) => {
+  const columns = shown.map((column, index) => {
     const columnWidth = widths[index] ?? Math.max(MIN_TREE, width - taken);
     if (!column.bottom) return box(column.top, columnWidth);
     const lower = Math.min(Math.max(column.bottomHeight ?? 240, MIN_HEIGHT), Math.max(MIN_HEIGHT, height - 160));
@@ -148,7 +163,7 @@ export function defaultLayout(width: number, height: number): SerializedDockview
 
   return {
     grid: { root: { type: "branch", data: columns, size: height }, width, height, orientation: Orientation.HORIZONTAL },
-    panels: Object.fromEntries(PANES.map((pane) => [pane, panelState(pane)])),
+    panels: Object.fromEntries(PANES.filter(starts).map((pane) => [pane, panelState(pane)])),
   };
 }
 
@@ -187,14 +202,100 @@ export function popoutId(url: string): string | null {
   return address.origin === location.origin && address.pathname === POPOUT_PAGE ? address.searchParams.get("id") : null;
 }
 
+type Box = NonNullable<SerializedFloatingGroup["data"]>;
+type GridNode = SerializedGridObject<Box>;
+type Grid = SerializedDockview["grid"];
+
+const holdsTree = (node: GridNode): boolean => (node.type === "leaf" ? (node.data as Box).views.includes("tree") : (node.data as GridNode[]).some(holdsTree));
+
+/**
+ * The children of a branch of a saved grid without the panes `gone`. A box left empty goes, and so does an empty
+ * box in `dropped`: the hidden place in the grid of a pop-out that goes. The room a box leaves goes to the one
+ * beside it that holds the tree, or else to the one before it.
+ */
+function pruneBranch(node: GridNode, gone: Set<string>, dropped: Set<string>): GridNode[] {
+  const out: GridNode[] = [];
+  const freed: { size: number; at: number }[] = [];
+  for (const child of node.data as GridNode[]) {
+    const left = prune(child, gone, dropped);
+    // A hidden box (the place of a pop-out) takes no room
+    if (left.length === 0 && child.visible !== false && child.size) freed.push({ size: child.size, at: out.length });
+    out.push(...left);
+  }
+  for (const { size, at } of freed) {
+    const shown = out.flatMap((child, index) => (child.visible === false ? [] : [index]));
+    const to = shown.find((index) => holdsTree(out[index])) ?? shown.filter((index) => index < at).pop() ?? shown[0];
+    if (to !== undefined) out[to] = { ...out[to], size: (out[to].size ?? 0) + size };
+  }
+  return out;
+}
+
+/** What takes a node's place in its branch: nothing when it is left empty; a branch left with one child gives way to it. */
+function prune(node: GridNode, gone: Set<string>, dropped: Set<string>): GridNode[] {
+  if (node.type === "leaf") {
+    const box = node.data as Box;
+    const views = box.views.filter((pane) => !gone.has(pane));
+    if (views.length === 0 && (views.length < box.views.length || dropped.has(box.id))) return [];
+    if (views.length === box.views.length) return [node];
+    return [{ ...node, data: { ...box, views, activeView: box.activeView && views.includes(box.activeView) ? box.activeView : views[0] } }];
+  }
+  const children = pruneBranch(node, gone, dropped);
+  if (children.length !== 1) return children.length === 0 ? [] : [{ ...node, data: children }];
+  // A branch's only branch runs the way its parent does: its children join the parent
+  const [only] = children;
+  return only.type === "leaf" ? [{ ...only, size: node.size }] : (only.data as GridNode[]);
+}
+
+/** A whole grid without the panes. Its top branch stays, also when empty, unless one branch is all that is left of it: that becomes the top. */
+function pruneGrid<T extends Grid>(grid: T, gone: Set<string>, dropped: Set<string>): T {
+  const children = pruneBranch(grid.root, gone, dropped);
+  if (children.length === 1 && children[0].type === "branch") {
+    const orientation = grid.orientation === Orientation.HORIZONTAL ? Orientation.VERTICAL : Orientation.HORIZONTAL;
+    return { ...grid, orientation, root: { type: "branch", data: children[0].data, size: orientation === Orientation.VERTICAL ? grid.width : grid.height } };
+  }
+  return { ...grid, root: { ...grid.root, data: children } };
+}
+
+/** A saved arrangement without these panes: in the grid, floating or in pop-outs. The same object when it has none of them. */
+export function withoutPanes(layout: SerializedDockview, panes: PaneId[]): SerializedDockview {
+  const gone = new Set<string>(panes);
+  if (!Object.keys(layout.panels).some((id) => gone.has(id))) return layout;
+  const dropped = new Set<string>();
+  // A floating box or a pop-out holds one box, or a grid of them
+  const outside = <T extends { data?: Box; grid?: Grid }>(entry: T): T | null => {
+    if (entry.grid) {
+      const grid = pruneGrid(entry.grid, gone, dropped);
+      return (grid.root.data as GridNode[]).length > 0 ? { ...entry, grid } : null;
+    }
+    const [left] = entry.data ? prune({ type: "leaf", data: entry.data, size: 0 }, gone, dropped) : [];
+    return left ? { ...entry, data: left.data as Box } : null;
+  };
+  const popoutGroups = layout.popoutGroups?.flatMap((entry) => {
+    const left = outside(entry);
+    if (!left && entry.gridReferenceGroup) dropped.add(entry.gridReferenceGroup);
+    return left ? [left] : [];
+  });
+  const floatingGroups = layout.floatingGroups?.flatMap((entry) => outside(entry) ?? []);
+  return {
+    ...layout,
+    grid: pruneGrid(layout.grid, gone, dropped),
+    panels: Object.fromEntries(Object.entries(layout.panels).filter(([id]) => !gone.has(id))),
+    floatingGroups,
+    popoutGroups,
+  };
+}
+
 /** The arrangement the user left, or null when there is none that this version can show. */
 export function loadLayout(): SerializedDockview | null {
   localStorage.removeItem(OLD_SIZES_KEY);
   try {
-    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null") as SerializedDockview | null;
-    if (!saved?.grid || !saved.panels) return null;
+    const stored = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "null") as SerializedDockview | null;
+    if (!stored?.grid || !stored.panels) return null;
     // A pane this version doesn't have would be an empty box
-    if (Object.keys(saved.panels).some((id) => !PANES.includes(id as PaneId))) return null;
+    if (Object.keys(stored.panels).some((id) => !PANES.includes(id as PaneId))) return null;
+    // Without the panes the app starts without, also in what is kept: they were open when it was saved
+    const saved = withoutPanes(stored, START_CLOSED);
+    if (saved !== stored) saveLayout(saved);
     for (const pane of Object.keys(saved.panels)) saved.panels[pane] = { ...saved.panels[pane], ...panelState(pane as PaneId) };
     // Every window gets a name of its own, also when two copies of the page ask for the same one (as React does in development)
     for (const popout of saved.popoutGroups ?? []) popout.url = popoutUrl();

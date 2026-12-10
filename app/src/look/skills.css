@@ -1,0 +1,236 @@
+/* The Skills pane in the game's look: the rows of the game's Skills panel, one per skill group.
+   Owned by the Skills pane. Shared pieces (plaque, .g-btn, the gem tooltip .tt .tt-gem .tt-cmp), the tokens, the
+   rules for pictures and for no-art mode: shared.css. The design: skills.html and skills-noart.html of the kit.
+
+   Per element: `--icon` on .sk-icon (the skill's icon) and on .sock (a support's round icon), as cssUrl(...) from
+   src/gameart; a .sock also holds <span class="gem-text"> with the support's short name, shown without art.
+   A white gem (no attribute) has class a-none. The design's .btn is .g-btn here (the app has a .btn).
+   Added to the design: the empty skill socket (a group without a skill gem), a disabled skill gem, sockets that wrap,
+   support names that wrap, the "Add a skill" row (.sk-add) and the floating gem tooltip (.sk-tip). */
+
+.skills {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  align-content: start;
+  gap: 4px 6px;
+  padding: 5px 6px;
+}
+
+.sk {
+  --ring: var(--ui-active-ring);
+  --frame: var(--ui-row);
+  container-type: inline-size;
+  min-width: 0;
+  /* The stone is one tile high in the game (rows never are taller): a taller row stretches it rather than show the seam */
+  background: var(--ui-stone) -40px 0 / auto max(168px, 100%), #1b1c1d;
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--line-strong);
+  border-image: var(--frame) 10 18 18 10 / 5px 9px 9px 5px / 0 4px 4px 0 stretch;
+}
+.sk.is-main { --ring: var(--ui-active-ring-main); --frame: var(--ui-row-main); }
+.sk.is-granted { --frame: var(--ui-row-granted); }
+.sk-in {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "icon text act" "icon gems gems" "icon names names";
+  align-items: center;
+  gap: 2px 10px;
+  padding: 3px 9px 3px 7px;
+}
+
+.sk-icon {
+  grid-area: icon;
+  align-self: start;
+  position: relative;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  background: var(--icon, none) center / 38px 38px no-repeat, #000;
+}
+.sk-icon::after { content: ""; position: absolute; inset: 0; background: var(--ui-icon-frame) 0 0 / 114.3% 114.3% no-repeat; }
+.sk.is-main .sk-icon::after { inset: -6px; background: var(--ui-icon-frame-main) -1px -4px / 107% 105% no-repeat; }
+.noart .sk-icon { display: none; }
+
+.sk-gems { grid-area: gems; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+/* The gem an item or the tree put in can't be changed: a picture, not a button */
+span.sock-active, span.sock { cursor: default; }
+
+/* The skill gem's own socket: a ring by state (gold for the main skill) around the gem's colour stone.
+   The gem's attribute is a class: a-str, a-dex, a-none (int is the default); from-item for a skill an item grants. */
+.sock-active {
+  --stone: var(--ui-stone-int);
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background:
+    var(--stone) 50% 40% / 96% 96% no-repeat,
+    var(--ring) 0 0 / 111.8% 111.8% no-repeat;
+  cursor: pointer;
+}
+.sock-active.a-str { --stone: var(--ui-stone-str); }
+.sock-active.a-dex { --stone: var(--ui-stone-dex); }
+.sock-active.a-none { --stone: var(--ui-stone-white); }
+.sock-active.from-item { background: var(--ui-item-skill) 50% 50% / 112% 112% no-repeat, var(--ring) 0 0 / 111.8% 111.8% no-repeat; }
+/* A group without a skill gem: the ring alone, with a "+" */
+.sock-active.is-empty { position: relative; background: var(--ring) 0 0 / 111.8% 111.8% no-repeat, #0b0b0c; }
+.sock-active.is-empty::after { content: "+"; position: absolute; inset: 0; display: grid; place-content: center; color: var(--faint); font: 22px/1 var(--serif); }
+button.sock-active.is-empty:hover::after { color: var(--gold-bright); }
+.sock-active.is-off { filter: grayscale(1) brightness(.5); }
+.noart .sock-active { border: 2px solid var(--a-int); background: #0b0b0c; }
+.noart .sock-active.a-str { border-color: var(--a-str); }
+.noart .sock-active.a-dex { border-color: var(--a-dex); }
+.noart .sock-active.a-none { border-color: var(--r-normal); }
+.noart .sk.is-main .sock-active { border-color: var(--gold); }
+.noart .sock-active.is-empty { border: 1px dashed var(--line-strong); }
+
+/* Support sockets: coloured ring, the support's round icon, the ring's top piece over it.
+   States: a-str, a-dex, is-empty, is-off, is-hover. */
+.sock {
+  --s: 31px;
+  --ring-b: var(--ui-sup-int);
+  --ring-t: var(--ui-sup-int-top);
+  position: relative;
+  width: var(--s);
+  height: var(--s);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.sock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    var(--ring-t) 0 0 / 111.1% 111.1% no-repeat,
+    var(--icon, none) 50% 50% / 74% 74% no-repeat,
+    var(--ring-b) 0 0 / 111.1% 111.1% no-repeat;
+}
+.sock.a-str { --ring-b: var(--ui-sup-str); --ring-t: var(--ui-sup-str-top); }
+.sock.a-dex { --ring-b: var(--ui-sup-dex); --ring-t: var(--ui-sup-dex-top); }
+.sock.a-none { --ring-b: var(--ui-sup-white); --ring-t: var(--ui-sup-white-top); }
+.sock.is-empty::before { background: var(--ui-sup-empty) 0 0 / 120% 120% no-repeat; opacity: .8; }
+.sock.is-empty::after { content: "+"; position: absolute; inset: 0; display: grid; place-content: center; color: var(--faint); font: 20px/1 var(--serif); }
+.sock.is-empty:hover::before, .sock.is-empty.is-hover::before { opacity: 1; }
+.sock.is-empty:hover::after, .sock.is-empty.is-hover::after { color: var(--gold-bright); }
+.sock.is-off::before { filter: grayscale(1) brightness(.45); }
+.sock.is-off::after {
+  content: "";
+  position: absolute;
+  left: 12%; right: 12%; top: 50%;
+  height: 2px;
+  rotate: -45deg;
+  background: #e0303a;
+  box-shadow: 0 0 0 1px #000;
+}
+.sock.is-hover:not(.is-empty) { box-shadow: 0 0 0 2px rgb(234 211 162 / .7); }
+.sock .gem-text { display: none; }
+/* A support the game has no picture for: its initials inside the ring */
+.sock.no-icon .gem-text { position: relative; display: grid; place-content: center; height: 100%; color: var(--text); font: 9px/1 var(--font); }
+.noart .sock::before { display: none; }
+.noart .sock { border: 2px solid var(--a-int); background: #0b0b0c; }
+.noart .sock.a-str { border-color: var(--a-str); }
+.noart .sock.a-dex { border-color: var(--a-dex); }
+.noart .sock.a-none { border-color: var(--r-normal); }
+.noart .sock.is-empty { border: 1px dashed var(--line-strong); }
+.noart .sock .gem-text { display: grid; place-content: center; height: 100%; color: var(--text); font: 9px/1 var(--font); }
+.noart .sock.is-off .gem-text { color: var(--faint); }
+
+.sk-text { grid-area: text; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 9px; min-width: 0; line-height: 1.2; }
+/* A long name wraps rather than hide behind an ellipsis: the row is the only place it is written */
+.sk-name {
+  min-width: 0;
+  color: #e0dccd;
+  font: 16px/1.15 var(--title);
+  letter-spacing: .02em;
+  overflow-wrap: break-word;
+}
+.sk.is-main .sk-name { color: var(--gold-bright); }
+.sk-name.off { text-decoration: line-through; color: var(--dim); }
+.sk-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; color: var(--dim); font: 12px/1.35 var(--serif); }
+.sk-meta .src { display: inline-flex; align-items: center; gap: 4px; color: #c7b27f; }
+.sk-meta .src::before { content: ""; width: 14px; height: 14px; background: var(--ui-item-skill) 0 0 / 112% 112% no-repeat; }
+.noart .sk-meta .src::before, .sk-meta .src-tree::before, .sk-meta .src-other::before { display: none; }
+.sk-meta .plaque { font-size: 10px; }
+.sk-meta .sk-set { white-space: nowrap; }
+.sk-meta .sk-off { color: var(--faint); font-style: italic; }
+
+.sk-act { grid-area: act; justify-self: end; }
+.main-mark { color: var(--gold); font: 12px var(--title); letter-spacing: .05em; white-space: nowrap; }
+.main-mark b { display: block; color: var(--gold-bright); font: 600 13px var(--font); letter-spacing: 0; text-align: right; }
+
+.sk.is-off .sk-icon, .sk.is-off .sk-gems { filter: grayscale(1) brightness(.5); }
+
+/* A narrow row (a pane of 240 to 330 px): the button goes under the skill's icon, so that the name, the level and
+   the source each have the whole width beside it instead of being squeezed beside the button */
+@container (max-width: 320px) {
+  .sk-in { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "icon name" "icon meta" "act gems" "act names"; column-gap: 8px; }
+  .sk-text { display: contents; }
+  .sk-name { grid-area: name; }
+  .sk-meta { grid-area: meta; }
+  .sk-act { justify-self: start; align-self: start; margin-top: 8px; }
+  .sk-act .g-btn { padding: 0 6px; }
+  .main-mark b { text-align: left; }
+  /* Without the icon its column would stay as wide as the button under it: the name takes the whole row */
+  .noart .sk-in { grid-template-areas: "name name" "meta meta" "act gems" "act names"; }
+}
+
+/* The names of the supports, so a gem is never only a picture. They wrap, whole, when the row is too narrow for
+   them (the design shortened them on one line, which leaves nothing of eight names at 240 px).
+   The dot before each name sits left of the list on the first name of a line, where .sk-names cuts it off. */
+.sk-names { grid-area: names; min-width: 0; overflow: hidden; color: var(--dim); font: 11.5px/1.3 var(--font); white-space: nowrap; }
+.sk-names > div { display: flex; flex-wrap: wrap; margin-left: -13px; }
+.sk-names span { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.sk-names span::before { content: "\00b7"; display: inline-block; width: 13px; color: var(--faint); text-align: center; }
+.sk-names span.off { text-decoration: line-through; color: var(--faint); }
+
+/* After the last group: a new group, started from the gem picker. Quieter than a group, as tall as its contents */
+.sk.sk-add {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 4px 9px 4px 14px;
+  color: var(--dim);
+  text-align: left;
+  cursor: pointer;
+  opacity: .7;
+}
+.sk.sk-add:hover, .sk.sk-add:focus-visible { opacity: 1; }
+.sk-add .sock { flex: none; }
+.sk-add .sk-name { color: var(--dim); font-size: 14px; }
+.sk-add:hover .sk-name, .sk-add:focus-visible .sk-name { color: var(--gold-bright); }
+.sk-add:hover .sock.is-empty::before { opacity: 1; }
+.sk-add:hover .sock.is-empty::after { color: var(--gold-bright); }
+
+/* The gem's tooltip: in the socket's own window, fixed to it, above everything, never in the pointer's way */
+.sk-tip {
+  position: fixed;
+  z-index: 1000;
+  left: 0;
+  top: 0;
+  width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  /* In a window too short for it the lines are cut, not the foot, which says what a click does */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgb(0 0 0 / .7);
+}
+.sk-tip > * { flex: none; }
+.sk-tip > .tt-body { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.sk-tip .tt-body p.h { margin-top: 2px; font-size: 15px; }
+.sk-tip .tt-body p.small { font-size: 11px; }
+.sk-tip-foot { padding: 5px 10px 7px; border-top: 1px solid #221e18; color: var(--faint); font: 12px/1.35 var(--font); text-align: left; }
+.sk-tip-foot p { margin: 0; }
+.sk-tip-foot .off { color: #f2495c; }
