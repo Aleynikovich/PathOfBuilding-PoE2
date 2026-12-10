@@ -12,8 +12,15 @@
   margin: 0 -6px;
 }
 
-/* The button beside an option: its uptime when it has one, else a faint "%" that shows on hover */
+/* The button beside an option: its uptime when it has one, else a faint "%" that shows on hover. It comes after
+   the option's control in the page, so that the label stays the control's, and is shown before it. */
+.opt > input,
+.opt > select {
+  order: 2;
+}
+
 .uptime-badge {
+  order: 1;
   flex: none;
   height: 20px;
   margin-left: auto;
@@ -82,6 +89,17 @@
 
 .uptime-total.off {
   color: var(--bad);
+}
+
+.config-uptimes {
+  align-self: center;
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+.config-uptimes.set {
+  color: var(--gold-bright);
 }
 
 /* Over the numbers of the Stats and Calcs panes: which uptimes, and what the average leaves out */

@@ -90,7 +90,8 @@ What it does today:
 - **Config**: the options of PoB's Configuration tab that apply to the build (the enemy, charges, conditions,
   quest rewards), shown by PoB's own rules, with a filter and a switch that shows only the options that were
   changed. Changing one recalculates the build; a gold mark shows what differs from PoB's default.
-- **Uptimes**: the "%" button beside a ticked option or a number sets how much of the time it holds. A ticked
+- **Uptimes**: the "%" button beside a ticked option or a number (it shows when the pointer is on the option)
+  sets how much of the time it holds. A ticked
   option gets a percent ("Do you have Onslaught?" 40% of the time). A number gets a spread of values, each for
   a share of the time adding up to 100% (combo 0 for 30%, 5 for 70%). The build is then worked out in every
   combination of those states, each by PoB's own calculation with the options set that way, and the Stats and

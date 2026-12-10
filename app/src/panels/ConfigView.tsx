@@ -58,6 +58,14 @@ function Option({ option, onSet, uptime, onUptime }: { option: ConfigOption; onS
     <div className={editing ? "opt-block editing" : "opt-block"}>
       <label className={option.changed ? "opt changed" : "opt"} title={option.tip ? plainText(option.tip) : undefined}>
         <span className="opt-label"><PobText text={labelOf(option)} /></span>
+        {option.kind === "check" && <input type="checkbox" checked={option.value === true} onChange={(event) => onSet(option.var, event.target.checked)} />}
+        {option.kind === "number" && <NumberField option={option} onSet={onSet} />}
+        {option.kind === "list" && (
+          <select value={option.selected ?? 1} onChange={(event) => onSet(option.var, Number(event.target.value))}>
+            {option.choices?.map((choice, index) => <option key={index} value={index + 1}>{choiceText(choice)}</option>)}
+          </select>
+        )}
+        {/* After the option's own control, which the label must stay the label of; uptime.css puts it before */}
         {timed && (
           <button
             type="button"
@@ -72,13 +80,6 @@ function Option({ option, onSet, uptime, onUptime }: { option: ConfigOption; onS
           >
             {uptimeBadge(uptime)}
           </button>
-        )}
-        {option.kind === "check" && <input type="checkbox" checked={option.value === true} onChange={(event) => onSet(option.var, event.target.checked)} />}
-        {option.kind === "number" && <NumberField option={option} onSet={onSet} />}
-        {option.kind === "list" && (
-          <select value={option.selected ?? 1} onChange={(event) => onSet(option.var, Number(event.target.value))}>
-            {option.choices?.map((choice, index) => <option key={index} value={index + 1}>{choiceText(choice)}</option>)}
-          </select>
         )}
       </label>
       {editing && timed && <UptimeEditor option={option} uptime={uptime} onSet={(next) => onUptime(option.var, next)} onClose={() => setEditing(false)} />}
@@ -116,6 +117,9 @@ export function ConfigView({ sections, onSet, uptimes, onUptime }: Props) {
         <button className={changedOnly ? "btn on" : "btn"} aria-pressed={changedOnly} disabled={changed === 0 && !changedOnly} onClick={() => setChangedOnly(!changedOnly)}>
           Changed · {changed}
         </button>
+        <span className={uptimes.length > 0 ? "config-uptimes set" : "config-uptimes"}>
+          {uptimes.length > 0 ? `Uptimes on ${uptimes.length} option${uptimes.length === 1 ? "" : "s"}: the Stats and Calcs panes average over them` : "Point at an option and click its % to set how much of the time it holds"}
+        </span>
       </div>
       {shown.length === 0 ? (
         <p className="empty-view">No option matches.</p>

@@ -101,7 +101,7 @@ interface Part {
 function SpreadEditor({ option, uptime, onSet, onClose }: Props) {
   const fromUptime = (): Part[] =>
     uptime?.spread?.map((part) => ({ value: String(part.value), percent: percentText(part.percent) })) ?? [
-      { value: typeof option.value === "number" ? String(option.value) : "", percent: "50" },
+      { value: typeof option.value === "number" ? String(option.value) : option.placeholder !== undefined ? String(option.placeholder) : "", percent: "50" },
       { value: "", percent: "50" },
     ];
   const [parts, setParts] = useState<Part[]>(fromUptime);
