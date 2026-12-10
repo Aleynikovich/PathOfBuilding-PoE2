@@ -86,7 +86,11 @@ export const UI_PICTURES = {
   "gc-tab-equipped": IN + "GemcuttingNew/GemcuttingTabEquipped",
   "gc-tab-all": IN + "GemcuttingNew/GemcuttingTabAll",
   "gc-tab-glow": IN + "GemcuttingNew/GemcuttingTabGlowSearch", // over a tab with search matches
+  "gc-tab-on": IN + "GemcuttingNew/GemcuttingTabExpanded", // 308x132, picture 300x124: the selected tab (300x69) over a row of sockets
+  "gc-tab-all-on": IN + "GemcuttingNew/GemcuttingTabAllExpanded", // the same for All Gems
+  "gc-tab-on-glow": IN + "Gemcutting/GemcuttingTabGlow", // 248x60, the old window's gold frame round a tab: 224x50 at 16,0
   "gc-tabs-divider": IN + "GemcuttingNew/GemcuttingBgTabsDivider", // 328x128
+  "gc-main": IN + "GemcuttingNew/GemcuttingBgMain", // 1368x1468, the window's frame; the plate under the paper is 420x68 at 470,1348
   "gc-paper": IN + "GemcuttingNew/GemcuttingPaperDefault", // 1028x1208
   "gc-catbar": IN + "GemcuttingNew/CategoryBg", // 1028x60, picture 1020x52
   "gc-divider": IN + "GemcuttingNew/GemcuttingTierDivider", // 1008x48, tiles

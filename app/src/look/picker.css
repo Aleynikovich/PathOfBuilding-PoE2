@@ -131,16 +131,21 @@
 .gc-tab:hover { color: #fff4d8; }
 .gc-tab.is-empty { color: #8f8875; }
 .gc-tab.is-empty img { filter: grayscale(.6) brightness(.7); }
-.gc-tab.is-on {
-  margin-right: -8px;
-  color: #fff4d8;
-  background-color: #2a2720;
-  box-shadow: inset 3px 0 0 var(--gold);
-}
-.gc-tab.is-on::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(234 211 162 / .16), rgb(234 211 162 / .04)); }
+/* The selected tab, in the same box as the others: the game's picture for it, the top of its expanded tab (300x69
+   of a picture 300x124 in 308x132), inside the gold glow the old Gemcutting window draws round a tab (a frame 224x50
+   at 16,0 of 248x60, its corners on the right: mirrored here to fit this tab). The game has no expanded picture for
+   Equipped Gems: it keeps its own. Without the art: a highlight. */
+.gc-tab.is-on { color: #fff4d8; background-image: var(--ui-gc-tab-on); background-size: 102.67% 191.3%; }
+.gc-tab.is-on::before { content: ""; position: absolute; inset: 0; background: var(--ui-gc-tab-on-glow) 0 0 / 103.33% 120% no-repeat; transform: scaleX(-1); }
 .gc-tab.is-match::after { content: ""; position: absolute; inset: 0; background: var(--ui-gc-tab-glow) 0 0 / 103.5% 114.3% no-repeat; }
+/* The open tab keeps its gold glow when it has search matches too; its count still shows them */
+.gc-tab.is-on.is-match::after { content: none; }
 .gc-tab.equipped { background-image: var(--ui-gc-tab-equipped); }
 .gc-tab.all { background-image: var(--ui-gc-tab-all); }
+.gc-tab.all.is-on { background-image: var(--ui-gc-tab-all-on); }
+.gc-tab.equipped.is-on { background-size: 103.5% 114.3%; }
+.noart .gc-tab.is-on { background-color: #2a2720; box-shadow: inset 3px 0 0 var(--gold); }
+.noart .gc-tab.is-on::before { background: linear-gradient(90deg, rgb(234 211 162 / .16), rgb(234 211 162 / .04)); transform: none; }
 .gc-tabs-divider { flex: none; height: 22px; margin: 0 -8px 0 -10px; background: var(--ui-gc-tabs-divider) 0 30% / 100% auto no-repeat; }
 .noart .gc-tabs { border-right: 1px solid var(--line-strong); }
 .noart .gc-tab { border: 1px solid var(--line); }
@@ -333,8 +338,34 @@
 .noart .gc-gem.is-current { border: 1px solid var(--gold); }
 .noart .gc-gem:hover, .noart .gc-gem:focus-visible { background-color: rgb(255 244 210 / .06); }
 
-/* The search line at the bottom, as the game's */
-.gc-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px) minmax(0, 1fr); align-items: center; gap: 16px; height: 48px; padding: 0 30px 0 16px; }
+/* The search line at the bottom, as the game's: on the stone plate under the paper in the window's picture (420x68
+   at 470,1348 of GemcuttingBgMain), drawn 48 high. The plate's middle is stretched to the bar's width; its two ends,
+   16 px each, are drawn over it as they are. */
+.gc-foot {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 380px) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  height: 48px;
+  padding: 0 30px 0 16px;
+  border: 0 solid transparent;
+  border-image: var(--ui-gc-main) 1348 494 52 486 fill / 0 / 0 stretch;
+  background: #0d0c0a;
+}
+.gc-foot::before, .gc-foot::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  width: calc(16px * 48 / 68);
+  background: var(--ui-gc-main) 0 0 / calc(1368px * 48 / 68) auto no-repeat;
+  pointer-events: none;
+}
+.gc-foot::before { left: 0; background-position: calc(-470px * 48 / 68) calc(-1348px * 48 / 68); }
+.gc-foot::after { right: 0; background-position: calc(-874px * 48 / 68) calc(-1348px * 48 / 68); }
+.noart .gc-foot { border-top: 1px solid var(--line-strong); }
 .gc-foot .sum { color: var(--dim); font: 12px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gc-foot .sum b { color: var(--text); font-weight: 600; }
 .gc-search {
@@ -379,7 +410,7 @@
   .gc-tabs { flex-direction: row; gap: 3px; padding: 6px 8px 4px; overflow: auto hidden; background-size: 100% 300%; }
   .gc-tab { grid-template-columns: 26px auto auto; height: 36px; gap: 6px; padding: 0 9px 0 6px; font-size: 14px; }
   .gc-tab img { width: 26px; height: 26px; }
-  .gc-tab.is-on { margin-right: 0; box-shadow: inset 0 -2px 0 var(--gold); }
+  .noart .gc-tab.is-on { box-shadow: inset 0 -2px 0 var(--gold); }
   .gc-tabs-divider { width: 1px; height: auto; margin: 4px 3px; background: var(--line-strong); }
   .gc-title { grid-template-columns: 56px 1fr 56px; }
   .gc-close { right: -42px; }
