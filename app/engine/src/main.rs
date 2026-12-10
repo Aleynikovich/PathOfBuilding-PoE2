@@ -2,10 +2,11 @@
 //!
 //!   pob-engine power <build.xml> [--stat Life] [--top 20] [--sort point|power] [--max-depth N] [--json]
 //!   pob-engine bench <build.xml> [--stat Life] [--engines 1,4,8] [--runs 5]
+//!   pob-engine gems <build.xml> --group N --slot N [--kind support] [--stat CombinedDPS] [--level max] [--measure group] [--top 20] [--json]
 //!   pob-engine ask <build.xml> '<request as JSON>'...
 //! All take [--engines N] [--no-pin] [--in-process] [--pob <PoB checkout>].
 
-use pob_engine::{find_pob_root, physical_core_count, Error, NodePower, Pool, PoolConfig, PowerNode, PowerOptions, Result};
+use pob_engine::{find_pob_root, physical_core_count, Error, GemOptions, NodePower, Pool, PoolConfig, PowerNode, PowerOptions, Result};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -16,16 +17,26 @@ pob-engine: Path of Building's node power, calculated on every CPU core
 
   pob-engine power <build.xml> [options]    list the passive nodes that give the most
   pob-engine bench <build.xml> [options]    time node power with different numbers of engines
+  pob-engine gems <build.xml> [options]     rank the gems for one socket of a skill group, as PoB's gem list
   pob-engine ask <build.xml> <json>...      send requests to one engine and print its answers,
                                             for example '{\"cmd\":\"tree.state\"}' (see src/Ext/Engine/Engine.lua)
 
 Options:
   --stat <name>      a stat of PoB's power report: Life, CombinedDPS, FullDPS, EnergyShield,
-                     TotalEHP, Mana, Spirit... Without it: PoB's combined offence/defence view
-  --top <n>          power: how many nodes to list (default 20)
+                     TotalEHP, Mana, Spirit... Without it: PoB's combined offence/defence view.
+                     gems: one of PoB's 'Sort gems by DPS' list (default: the build's choice)
+  --top <n>          power, gems: how many nodes or gems to list (default 20)
   --sort <how>       power: 'point' = best gain per passive point (default), 'power' = best single node
   --max-depth <n>    only nodes at most n points away from your tree
-  --json             power: print every node as JSON instead of a table
+  --json             power, gems: print everything as JSON instead of a table
+  --group <n|new>    gems: the skill group, counted from 1, or 'new' for a new group (default: the main one)
+  --slot <n>         gems: the socket in the group, counted from 1; one past its last gem is a new socket
+                     (default: that new socket)
+  --kind <kind>      gems: 'active' or 'support' (default: the kind of the gem in the socket; supports
+                     for a new socket)
+  --level <level>    gems: 'max', 'character', 'current' or a gem level (default: the build's setting)
+  --measure <what>   gems: 'main' = the build's main skill, as PoB's gem list (default), 'group' = the
+                     skill of the socket's group, as if it were the main one
   --engines <n>      number of engines (default: one per physical core); bench takes a list: 1,4,8
   --runs <n>         bench: timed runs per engine count (default 5)
   --no-pin           don't keep each engine on its own physical core
@@ -42,6 +53,11 @@ struct Args {
     sort_by_power: bool,
     max_depth: Option<u32>,
     json: bool,
+    group: Option<Value>,
+    slot: Option<u32>,
+    kind: Option<String>,
+    level: Option<Value>,
+    measure: Option<String>,
     engines: Vec<usize>,
     runs: usize,
     pin: bool,
@@ -55,10 +71,10 @@ fn parse_args() -> Result<Args> {
     if command == "--help" || command == "-h" || command == "help" {
         return Err(Error::new(USAGE));
     }
-    if command != "power" && command != "bench" && command != "ask" {
+    if command != "power" && command != "bench" && command != "ask" && command != "gems" {
         return Err(Error::new(format!("unknown command '{command}'\n\n{USAGE}")));
     }
-    let mut args = Args { command, build: PathBuf::new(), requests: Vec::new(), stat: None, top: 20, sort_by_power: false, max_depth: None, json: false, engines: Vec::new(), runs: 5, pin: true, in_process: false, pob: None };
+    let mut args = Args { command, build: PathBuf::new(), requests: Vec::new(), stat: None, top: 20, sort_by_power: false, max_depth: None, json: false, group: None, slot: None, kind: None, level: None, measure: None, engines: Vec::new(), runs: 5, pin: true, in_process: false, pob: None };
     let mut build = None;
     while let Some(arg) = raw.next() {
         let mut value = |name: &str| raw.next().ok_or_else(|| Error::new(format!("{name} needs a value")));
@@ -74,6 +90,11 @@ fn parse_args() -> Result<Args> {
             }
             "--max-depth" => args.max_depth = Some(number(&value("--max-depth")?, "--max-depth")? as u32),
             "--json" => args.json = true,
+            "--group" => args.group = Some(word_or_number(value("--group")?)),
+            "--slot" => args.slot = Some(number(&value("--slot")?, "--slot")? as u32),
+            "--kind" => args.kind = Some(value("--kind")?),
+            "--level" => args.level = Some(word_or_number(value("--level")?)),
+            "--measure" => args.measure = Some(value("--measure")?),
             "--engines" => {
                 for part in value("--engines")?.split(',') {
                     args.engines.push(number(part, "--engines")?);
@@ -100,6 +121,11 @@ fn parse_args() -> Result<Args> {
 
 fn number(text: &str, name: &str) -> Result<usize> {
     text.trim().parse().map_err(|_| Error::new(format!("{name} takes a whole number, not '{text}'")))
+}
+
+/// A number where the engine takes one, else the word ("new", "max"...)
+fn word_or_number(text: String) -> Value {
+    text.trim().parse::<u64>().map(Value::from).unwrap_or(Value::String(text))
 }
 
 fn seconds(duration: Duration) -> String {
@@ -199,6 +225,89 @@ fn run_power(args: &Args) -> Result<()> {
     Ok(())
 }
 
+/// The gems for one socket, best first, with the names PoB gives them.
+fn run_gems(args: &Args) -> Result<()> {
+    let mut config = PoolConfig::new(find_pob_root(args.pob.as_deref())?);
+    config.engines = args.engines.first().copied().unwrap_or(0);
+    config.pin = args.pin;
+    config.in_process = args.in_process;
+    config.idle_gc = false;
+    let pool = Pool::start(config)?;
+    let summary = pool.load_build_file(&args.build)?;
+    // Without a group: the main skill's, at a new socket after its gems
+    let (group, slot) = match (&args.group, args.slot) {
+        (Some(group), Some(slot)) => (group.clone(), slot),
+        (Some(group), None) if group == "new" => (group.clone(), 1),
+        (group, slot) => {
+            let sheet = pool.request(0, &json!({ "cmd": "sheet" }))?;
+            let groups = sheet["sheet"]["skills"].as_array().cloned().unwrap_or_default();
+            let wanted = |entry: &&Value| match group {
+                Some(group) => entry["index"] == *group,
+                None => entry["main"] == true,
+            };
+            let entry = groups.iter().find(wanted).ok_or_else(|| Error::new("the build has no such skill group: give --group"))?;
+            let gems = entry["gems"].as_array().map_or(0, Vec::len) as u32;
+            (entry["index"].clone(), slot.unwrap_or(gems + 1))
+        }
+    };
+    let options = GemOptions { kind: args.kind.clone(), stat: args.stat.clone(), level: args.level.clone(), measure: args.measure.clone() };
+    let ranking = pool.gem_power(&group, slot, &options)?;
+    let catalog = pool.request(0, &json!({ "cmd": "gems.catalog" }))?;
+    let name = |id: &str| -> String {
+        let gems = catalog["gems"].as_array().map(Vec::as_slice).unwrap_or_default();
+        gems.iter().find(|gem| gem["id"] == id).and_then(|gem| gem["name"].as_str()).unwrap_or(id).to_string()
+    };
+
+    if args.json {
+        let rows: Vec<Value> = ranking.rows.iter().map(|row| json!({ "id": row.id, "name": name(&row.id), "value": row.value, "usable": row.usable, "reason": row.reason })).collect();
+        let out = json!({
+            "summary": summary, "kind": ranking.kind, "group": ranking.group, "slot": ranking.slot, "current": ranking.current,
+            "stat": ranking.stat, "measure": ranking.measure, "base": ranking.base, "canSupport": ranking.can_support, "rows": rows,
+        });
+        println!("{}", serde_json::to_string_pretty(&out).map_err(|e| Error::new(e.to_string()))?);
+        return Ok(());
+    }
+
+    let base = ranking.base.unwrap_or(0.0);
+    let usable = ranking.rows.iter().filter(|row| row.usable).count();
+    let calculated = if ranking.kind == "support" { ranking.can_support.len() } else { ranking.rows.len() };
+    let measured = if ranking.measure == "group" { " of the group's own skill" } else { "" };
+    println!("{}", describe(&summary));
+    println!(
+        "{} engines{} started in {}; {} {} gems for skill group {}, slot {}{} ranked by {}{} in {} ({} worked out: candidates {}, ranking {})",
+        pool.len(),
+        if pool.pinned() { ", one per core" } else { "" },
+        seconds(pool.boot_time()),
+        ranking.rows.len(),
+        ranking.kind,
+        ranking.group,
+        ranking.slot,
+        ranking.current.as_deref().map(|id| format!(" (now {})", name(id))).unwrap_or_default(),
+        ranking.stat,
+        measured,
+        seconds(ranking.timing.plan + ranking.timing.run),
+        calculated,
+        seconds(ranking.timing.plan),
+        seconds(ranking.timing.run),
+    );
+    println!("{}{} as the build is: {:.1}. {} of the gems can be used there.", ranking.stat, measured, base, usable);
+    println!("Lua memory after collecting garbage: {:.0} MB in all engines", pool.collect_garbage()?);
+    println!();
+
+    let shown: Vec<_> = ranking.rows.iter().filter(|row| row.usable).take(args.top).collect();
+    let name_width = shown.iter().map(|row| name(&row.id).chars().count()).max().unwrap_or(3).max(3);
+    println!("{:>3}  {:<name_width$}  {:>12}  {:>12}  {:>8}", "#", "Gem", ranking.stat, "Change", "Change %");
+    for (rank, row) in shown.iter().enumerate() {
+        let value = row.value.unwrap_or(0.0);
+        let percent = if base != 0.0 { format!("{:+7.1}%", (value - base) / base * 100.0) } else { String::new() };
+        println!("{:>3}  {:<name_width$}  {:>12.1}  {:>+12.1}  {:>8}", rank + 1, name(&row.id), value, value - base, percent);
+    }
+    if shown.is_empty() {
+        println!("No gem can be used in this socket.");
+    }
+    Ok(())
+}
+
 /// For working on the engine's requests: load the build into one engine and print what it
 /// answers, one line per request. A refused request prints its error and the next one still runs.
 fn run_ask(args: &Args) -> Result<()> {
@@ -228,7 +337,7 @@ fn run_bench(args: &Args) -> Result<()> {
     println!("Node power for {}, {} timed runs per row{}", args.stat.as_deref().unwrap_or("offence/defence"), args.runs, if args.pin { ", engines pinned one per core" } else { ", engines not pinned" });
     println!("Engines are {}", if args.in_process { "threads of this program" } else { "child processes" });
     println!();
-    println!("{:>7}  {:>8}  {:>9}  {:>9}  {:>8}  {:>8}  {:>7}  {:>9}  {}", "engines", "start", "load", "first run", "best", "median", "speedup", "memory", "same numbers");
+    println!("{:>7}  {:>8}  {:>9}  {:>9}  {:>8}  {:>8}  {:>7}  {:>9}  same numbers", "engines", "start", "load", "first run", "best", "median", "speedup", "memory");
 
     let mut reference: Option<(String, f64)> = None;
     for count in counts {
@@ -289,6 +398,7 @@ fn main() -> ExitCode {
     let outcome = parse_args().and_then(|args| match args.command.as_str() {
         "bench" => run_bench(&args),
         "ask" => run_ask(&args),
+        "gems" => run_gems(&args),
         _ => run_power(&args),
     });
     match outcome {

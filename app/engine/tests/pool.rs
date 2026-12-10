@@ -33,6 +33,9 @@ fn several_engines_give_the_numbers_of_one() {
     let (three, _) = start(3, false);
     assert_eq!(three.len(), 3);
     assert_eq!(three.load_build_file(&fixture).expect("the build loads"), summary);
+    // Of two equally short paths to a node, every engine takes the same (src/Ext/Engine/Tree.lua)
+    let state = one.request(0, &json!({ "cmd": "tree.state" })).expect("the state")["state"].clone();
+    assert!(three.broadcast(&json!({ "cmd": "tree.state" })).expect("every engine's state").iter().all(|answer| answer["state"] == state));
 
     // A single stat near the tree: includes path power
     let expected = power(&one, Some("Life"), Some(3));
@@ -91,4 +94,107 @@ fn a_pool_that_cannot_start_says_why() {
     config.worker_exe = Some(root.join("no-such-program.exe"));
     let error = Pool::start(config).err().expect("no such program").to_string();
     assert!(error.contains("can't start"), "{error}");
+}
+
+/// The main skill group of the build an engine holds, and the new socket after its gems.
+fn main_socket(pool: &Pool) -> (serde_json::Value, u32) {
+    let sheet = pool.request(0, &json!({ "cmd": "sheet" })).expect("the sheet");
+    let groups = sheet["sheet"]["skills"].as_array().expect("skill groups");
+    let main = groups.iter().find(|group| group["main"] == true).expect("a main skill group");
+    (main["index"].clone(), main["gems"].as_array().expect("its gems").len() as u32 + 1)
+}
+
+/// One test, as above: the reference is one engine as a thread, the pool under test three engine processes.
+#[test]
+fn gem_rankings_and_edits_keep_the_engines_in_step() {
+    let (one, fixture) = start(1, true);
+    let summary = one.load_build_file(&fixture).expect("the build loads");
+    let (three, _) = start(3, false);
+    assert_eq!(three.load_build_file(&fixture).expect("the build loads"), summary);
+
+    // Supports for a new socket of the main skill: the pool ranks them as one engine does
+    let (group, slot) = main_socket(&one);
+    let supports = pob_engine::GemOptions::default();
+    let expected = one.gem_power(&group, slot, &supports).expect("one engine ranks");
+    let split = three.gem_power(&group, slot, &supports).expect("three engines rank");
+    assert_eq!(expected.kind, "support");
+    assert_eq!(expected.base, split.base);
+    assert_eq!(expected.can_support, split.can_support);
+    assert_eq!(expected.rows, split.rows);
+    assert_eq!(split.timing.engines.len(), 3);
+    let (best, stat) = (split.rows[0].clone(), split.stat.clone());
+    assert!(best.usable && best.value > split.base, "{best:?}");
+    assert!(split.rows.iter().any(|row| !row.usable && row.reason.is_some()));
+    // ... and in the order one engine gives them all at once
+    let candidates = one.request(0, &json!({ "cmd": "gems.candidates", "group": group, "slot": slot })).expect("candidates");
+    let whole = one.request(0, &json!({ "cmd": "gems.run", "group": group, "slot": slot, "kind": "support", "ids": candidates["ids"] })).expect("one run");
+    let whole: Vec<pob_engine::GemRow> = serde_json::from_value(whole["rows"].clone()).expect("rows");
+    assert_eq!(whole, split.rows);
+
+    // Active gems for the group's first socket, by another stat and at their highest level
+    let actives = pob_engine::GemOptions { stat: Some("AverageDamage".to_string()), level: Some(json!("max")), ..Default::default() };
+    let expected = one.gem_power(&group, 1, &actives).expect("one engine ranks");
+    let split = three.gem_power(&group, 1, &actives).expect("three engines rank");
+    assert_eq!(expected.kind, "active");
+    assert_eq!(expected.current, split.current);
+    assert!(expected.current.is_some());
+    assert_eq!(expected.rows, split.rows);
+    // A ranking leaves the build as it was
+    assert_eq!(three.request(2, &json!({ "cmd": "summary" })).expect("the summary")["summary"], summary);
+
+    // The best support goes in on every engine, and the build gets the number the ranking promised
+    let set = json!({ "cmd": "skills.setGem", "group": group, "slot": slot, "gemId": best.id });
+    let edited = three.edit(&set).expect("three engines put the gem in");
+    assert_eq!(one.edit(&set).expect("one engine puts the gem in")["summary"], edited["summary"]);
+    assert_eq!(edited["summary"]["stats"][&stat].as_f64(), best.value);
+    let saved = three.broadcast(&json!({ "cmd": "save" })).expect("every engine saves");
+    assert!(saved.windows(2).all(|pair| pair[0]["xml"] == pair[1]["xml"]));
+
+    // Edits to the tree, the configuration and a gem, then undo and redo through all of them
+    let tree = one.request(0, &json!({ "cmd": "tree" })).expect("the tree");
+    let target = tree["state"]["reach"].as_array().expect("reachable nodes").iter().find(|entry| entry[1] == 2).expect("a node two points away")[0].clone();
+    let edits = [
+        json!({ "cmd": "tree.alloc", "id": target }),
+        json!({ "cmd": "config.set", "var": "enemyLevel", "value": 40 }),
+        json!({ "cmd": "skills.gem", "group": group, "slot": 1, "level": 9 }),
+    ];
+    let mut summaries = vec![summary.clone(), edited["summary"].clone()];
+    for edit in &edits {
+        let answer = three.edit(edit).expect("three engines edit");
+        assert_eq!(one.edit(edit).expect("one engine edits")["summary"], answer["summary"]);
+        assert_eq!(answer["state"]["canUndo"], true);
+        assert_eq!(answer["state"]["canRedo"], false);
+        summaries.push(answer["summary"].clone());
+    }
+    for back in (0..summaries.len() - 1).rev() {
+        let answer = three.edit(&json!({ "cmd": "undo" })).expect("three engines undo");
+        assert_eq!(answer["summary"], summaries[back]);
+        assert_eq!(answer["state"]["canUndo"], back > 0);
+        assert_eq!(one.edit(&json!({ "cmd": "undo" })).expect("one engine undoes")["summary"], summaries[back]);
+    }
+    assert!(three.edit(&json!({ "cmd": "undo" })).unwrap_err().to_string().contains("nothing to undo"));
+    for forward in 1..summaries.len() {
+        // tree.redo is the same request as redo
+        let cmd = if forward % 2 == 0 { "tree.redo" } else { "redo" };
+        let answer = three.edit(&json!({ "cmd": cmd })).expect("three engines redo");
+        assert_eq!(answer["summary"], summaries[forward]);
+        assert_eq!(answer["state"]["canRedo"], forward < summaries.len() - 1);
+    }
+    let saved = three.broadcast(&json!({ "cmd": "save" })).expect("every engine saves");
+    assert!(saved.windows(2).all(|pair| pair[0]["xml"] == pair[1]["xml"]));
+
+    // Loading the build again starts the history again on every engine, and they still rank alike
+    assert_eq!(three.load_build_file(&fixture).expect("the build loads again"), summary);
+    one.load_build_file(&fixture).expect("the build loads again");
+    assert!(three.edit(&json!({ "cmd": "undo" })).unwrap_err().to_string().contains("nothing to undo"));
+    let states = three.broadcast(&json!({ "cmd": "tree.state" })).expect("every engine's state");
+    assert!(states.iter().all(|state| state["state"]["canUndo"] == false && state["state"]["canRedo"] == false));
+    let other = if group == 1 { 2 } else { 1 };
+    let own = pob_engine::GemOptions { measure: Some("group".to_string()), ..Default::default() };
+    let expected = one.gem_power(&json!(other), 1, &own).expect("one engine ranks a group by its own skill");
+    let split = three.gem_power(&json!(other), 1, &own).expect("three engines rank a group by its own skill");
+    assert_eq!(expected.measure, "group");
+    assert_eq!(expected.base, split.base);
+    assert_eq!(expected.rows, split.rows);
+    assert_ne!(Some(summary["stats"][&stat].as_f64().expect("the main skill's number")), split.base);
 }

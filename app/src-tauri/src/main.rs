@@ -8,10 +8,12 @@
 
 mod art;
 mod builds;
+mod gameart;
 mod popout;
 mod session;
 
-use session::{Edited, Opened, Power, Shared, Status};
+use pob_engine::GemOptions;
+use session::{Edited, GemRanking, Opened, Power, Shared, Status};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::webview::PageLoadEvent;
@@ -103,6 +105,39 @@ async fn set_config(shared: State<'_, Arc<Shared>>, var: String, value: serde_js
     blocking(&shared, move |shared| shared.set_config(&var, value)).await
 }
 
+/// Every gem PoB knows, for the gem picker.
+#[tauri::command]
+async fn gem_catalog(shared: State<'_, Arc<Shared>>) -> Result<serde_json::Value, String> {
+    blocking(&shared, |shared| shared.gem_catalog()).await
+}
+
+/// Ranks the gems for one socket; `options` holds kind, stat, level and measure, each optional.
+#[tauri::command]
+async fn gem_power(shared: State<'_, Arc<Shared>>, group: serde_json::Value, slot: u32, options: GemOptions, ticket: u64) -> Result<Option<GemRanking>, String> {
+    blocking(&shared, move |shared| shared.gem_power(group, slot, options, ticket)).await
+}
+
+/// PoB's own tooltip for a gem of the picker; `level` is "max", "character" or a gem level.
+#[tauri::command]
+async fn gem_tooltip(shared: State<'_, Arc<Shared>>, gem_id: String, level: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+    blocking(&shared, move |shared| shared.gem_tooltip(&gem_id, level)).await
+}
+
+#[tauri::command]
+async fn set_gem(shared: State<'_, Arc<Shared>>, group: serde_json::Value, slot: Option<u32>, gem_id: String, level: Option<serde_json::Value>) -> Result<Edited, String> {
+    blocking(&shared, move |shared| shared.set_gem(group, slot, &gem_id, level)).await
+}
+
+#[tauri::command]
+async fn edit_gem(shared: State<'_, Arc<Shared>>, group: u32, slot: u32, level: Option<u32>, quality: Option<u32>, enabled: Option<bool>) -> Result<Edited, String> {
+    blocking(&shared, move |shared| shared.edit_gem(group, slot, level, quality, enabled)).await
+}
+
+#[tauri::command]
+async fn remove_gem(shared: State<'_, Arc<Shared>>, group: u32, slot: u32) -> Result<Edited, String> {
+    blocking(&shared, move |shared| shared.remove_gem(group, slot)).await
+}
+
 /// One file of the passive tree's artwork, ready for the graphics card (see art.rs).
 #[tauri::command]
 async fn tree_art(shared: State<'_, Arc<Shared>>, version: String, file: String) -> Result<tauri::ipc::Response, String> {
@@ -112,6 +147,26 @@ async fn tree_art(shared: State<'_, Arc<Shared>>, version: String, file: String)
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
     Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// The game's own art for items and gems, read from the player's install: the version key the pictures are served
+/// under, and which picture belongs to each base, unique and rune (see gameart.rs).
+#[tauri::command]
+async fn game_art(shared: State<'_, Arc<Shared>>, art: State<'_, Arc<gameart::GameArt>>) -> Result<gameart::Answer, String> {
+    let (shared, art) = (shared.inner().clone(), art.inner().clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        let pob_root = shared.pob_root().or_else(|| pob_engine::find_pob_root(None).ok());
+        let ask = |request: &serde_json::Value| {
+            let status = shared.status();
+            match gameart::EngineError::of_status(status.state, status.error.as_deref()) {
+                Some(error) => Err(error),
+                None => shared.ask_engine(request).map_err(|error| gameart::EngineError::Failed(error.to_string())),
+            }
+        };
+        art.answer(pob_root.as_deref(), &ask)
+    })
+    .await
+    .map_err(|error| format!("the request stopped unexpectedly: {error}"))?
 }
 
 /// Closes the window of a pane that went back into the main window (see popout.rs).
@@ -129,7 +184,13 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(shared.clone())
         .manage(popout::Abandoned::default())
+        // Every web view the app makes gets the scheme, the pop-outs' too
+        .register_asynchronous_uri_scheme_protocol(gameart::SCHEME, gameart::protocol)
         .setup(move |app| {
+            // The game's pictures are cached per game version, in the app's cache folder
+            let cache = app.path().app_cache_dir().map(|dir| dir.join("gameart")).unwrap_or_else(|_| std::env::temp_dir().join("pob2fork-gameart"));
+            app.manage(Arc::new(gameart::GameArt::new(cache)));
+
             // The main window is made here and not by Tauri from its config ("create": false there),
             // because only a window built in code can let its page open pop-out windows
             let config = app.config().app.windows.iter().find(|window| window.label == MAIN_WINDOW).cloned().ok_or("tauri.conf.json has no main window")?;
@@ -162,7 +223,7 @@ fn main() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, reload_build, save_build, edit_tree, node_power, tree_art, set_main_skill, set_config, preview_node, close_popout])
+        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, reload_build, save_build, edit_tree, node_power, tree_art, game_art, set_main_skill, set_config, preview_node, close_popout, gem_catalog, gem_power, gem_tooltip, set_gem, edit_gem, remove_gem])
         .run(tauri::generate_context!())
         .expect("the window couldn't be opened");
 }

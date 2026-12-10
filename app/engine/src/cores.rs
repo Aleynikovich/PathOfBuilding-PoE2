@@ -24,7 +24,7 @@ pub fn physical_cores() -> Vec<usize> {
     unsafe {
         GetLogicalProcessorInformation(std::ptr::null_mut(), &mut bytes);
         let size = std::mem::size_of::<ProcessorInfo>();
-        if bytes == 0 || bytes as usize % size != 0 {
+        if bytes == 0 || !(bytes as usize).is_multiple_of(size) {
             return Vec::new();
         }
         let mut entries = vec![ProcessorInfo { mask: 0, relationship: 0, _detail: [0; 2] }; bytes as usize / size];

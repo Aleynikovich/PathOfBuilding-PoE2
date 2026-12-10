@@ -1,0 +1,22 @@
+[package]
+name = "pob-gameart"
+version = "0.1.0"
+edition = "2021"
+description = "Reads item and skill art and the game's data tables from the player's own Path of Exile 2 install"
+license = "MIT"
+publish = false
+
+[lib]
+name = "pob_gameart"
+
+[dependencies]
+# Oodle, the compression of the game's bundles. Used from src/oodle.rs only: see the licence note there
+oozextract = "=0.5.7"
+bcdec_rs = "0.2.1"
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+# Where Steam and the game are installed
+winreg = "0.56"

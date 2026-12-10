@@ -107,7 +107,7 @@ impl Engine {
     pub fn handle(&self, request: &str) -> Result<String> {
         // SAFETY: reading a plain global can't raise; the call itself runs under pcall.
         unsafe {
-            (self.lib.get_field)(self.state, LUA_GLOBALSINDEX, b"PobEngineHandle\0".as_ptr().cast());
+            (self.lib.get_field)(self.state, LUA_GLOBALSINDEX, c"PobEngineHandle".as_ptr());
             (self.lib.push_lstring)(self.state, request.as_ptr().cast(), request.len());
             if (self.lib.pcall)(self.state, 1, 1, 0) != 0 {
                 return Err(self.take_error());

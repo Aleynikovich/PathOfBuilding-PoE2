@@ -1,7 +1,7 @@
 //! The engine pool and the build it holds, shared by every command the window sends.
 
 use crate::builds;
-use pob_engine::{find_pob_root, Error, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, Result};
+use pob_engine::{find_pob_root, Error, GemOptions, GemRow, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -95,6 +95,30 @@ pub struct Power {
     pub engines: usize,
 }
 
+/// The gems that could go into one socket, as PoB's gem list ranks them (`src/Ext/Engine/Gems.lua`).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GemRanking {
+    pub ticket: u64,
+    /// "active", "support", or "new" for the first gem of a new skill group.
+    pub kind: String,
+    /// The skill group's index, or "new".
+    pub group: Value,
+    pub slot: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current: Option<String>,
+    pub stat: String,
+    /// "main" (the build's main skill) or "group" (the group's own skill, as if it were the main one).
+    pub measure: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<f64>,
+    pub can_support: Vec<String>,
+    /// Usable gems by value, best first, then the others.
+    pub rows: Vec<GemRow>,
+    pub ms: u64,
+    pub engines: usize,
+}
+
 pub struct Shared {
     status: Mutex<Status>,
     /// None until the engines have started. Held for as long as a request runs, so that the
@@ -102,6 +126,8 @@ pub struct Shared {
     session: Mutex<Option<Session>>,
     /// Counts the node power requests. One that is still waiting when a newer arrives gives up.
     power_requests: AtomicU64,
+    /// The same for gem rankings.
+    gem_requests: AtomicU64,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -120,7 +146,7 @@ fn not_ready() -> Error {
 impl Shared {
     pub fn new() -> Shared {
         let status = Status { state: "starting", engines: 0, pinned: false, boot_ms: 0, error: None, pob_root: None, pob_version: None };
-        Shared { status: Mutex::new(status), session: Mutex::new(None), power_requests: AtomicU64::new(0) }
+        Shared { status: Mutex::new(status), session: Mutex::new(None), power_requests: AtomicU64::new(0), gem_requests: AtomicU64::new(0) }
     }
 
     pub fn status(&self) -> Status {
@@ -262,6 +288,14 @@ impl Shared {
         Ok(Edited { summary: answer["summary"].take(), state: answer["state"].take(), sheet: answer["sheet"].take(), ms: millis(began) })
     }
 
+    /// One request to engine 0 that doesn't touch the build, such as `gameart.map` (see gameart.rs). Holds the
+    /// engines for that request alone.
+    pub fn ask_engine(&self, request: &Value) -> Result<Value> {
+        let guard = lock(&self.session);
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        session.pool.request(0, request)
+    }
+
     /// The power of every passive node for `stat` (None: PoB's combined offence/defence view).
     /// Returns None when a newer request arrived while this one waited for the engines.
     /// `ticket` is the caller's own name for the request and comes back with the answer.
@@ -278,5 +312,81 @@ impl Shared {
         let began = Instant::now();
         let power = session.pool.node_power(&PowerOptions { stat: stat.clone(), max_depth })?;
         Ok(Some(Power { ticket, stat, max_depth, nodes: power.nodes.into_iter().map(PowerRow::from).collect(), power_max: power.power_max, ms: millis(began), engines: session.pool.len() }))
+    }
+
+    /// Every gem PoB knows and the stats a gem ranking can be by: `gems.catalog` in `src/Ext/Engine/Gems.lua`.
+    pub fn gem_catalog(&self) -> Result<Value> {
+        let guard = lock(&self.session);
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        let mut catalog = session.pool.request(0, &json!({ "cmd": "gems.catalog" }))?;
+        if let Some(fields) = catalog.as_object_mut() {
+            fields.remove("ok");
+        }
+        Ok(catalog)
+    }
+
+    /// PoB's tooltip for a gem that isn't in a socket, at the level a ranking worked it out at: `gems.tooltip`.
+    pub fn gem_tooltip(&self, gem_id: &str, level: Option<Value>) -> Result<Value> {
+        let guard = lock(&self.session);
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        let mut tooltip = session.pool.request(0, &json!({ "cmd": "gems.tooltip", "gemId": gem_id, "level": level }))?;
+        if let Some(fields) = tooltip.as_object_mut() {
+            fields.remove("ok");
+        }
+        Ok(tooltip)
+    }
+
+    /// Ranks the gems for one socket: `group` is a skill group's index or "new", `slot` counts from 1 (one past
+    /// the last gem is a new socket); `options` are those of [`GemOptions`], None leaving them to the socket and
+    /// the build. Returns None when a newer ranking arrived while this one waited for the engines; `ticket`
+    /// comes back with the answer, as for node power.
+    pub fn gem_power(&self, group: Value, slot: u32, options: GemOptions, ticket: u64) -> Result<Option<GemRanking>> {
+        let arrival = self.gem_requests.fetch_add(1, Ordering::SeqCst) + 1;
+        let guard = lock(&self.session);
+        if self.gem_requests.load(Ordering::SeqCst) != arrival {
+            return Ok(None);
+        }
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        let began = Instant::now();
+        let ranking = session.pool.gem_power(&group, slot, &options)?;
+        Ok(Some(GemRanking {
+            ticket,
+            kind: ranking.kind,
+            group: ranking.group,
+            slot: ranking.slot,
+            current: ranking.current,
+            stat: ranking.stat,
+            measure: ranking.measure,
+            base: ranking.base,
+            can_support: ranking.can_support,
+            rows: ranking.rows,
+            ms: millis(began),
+            engines: session.pool.len(),
+        }))
+    }
+
+    /// Puts a gem into a socket as PoB's gem box does; `group` "new" makes a new skill group for it. `level` is
+    /// a ranking's: the gem goes in at the level it was worked out at. None is PoB's default gem level.
+    pub fn set_gem(&self, group: Value, slot: Option<u32>, gem_id: &str, level: Option<Value>) -> Result<Edited> {
+        self.edit_sheet(&json!({ "cmd": "skills.setGem", "group": group, "slot": slot, "gemId": gem_id, "level": level }))
+    }
+
+    /// Changes a gem's level, quality or whether it is enabled; None leaves that as it is.
+    pub fn edit_gem(&self, group: u32, slot: u32, level: Option<u32>, quality: Option<u32>, enabled: Option<bool>) -> Result<Edited> {
+        self.edit_sheet(&json!({ "cmd": "skills.gem", "group": group, "slot": slot, "level": level, "quality": quality, "enabled": enabled }))
+    }
+
+    /// Takes a gem out of its skill group; the gems after it move up.
+    pub fn remove_gem(&self, group: u32, slot: u32) -> Result<Edited> {
+        self.edit_sheet(&json!({ "cmd": "skills.removeGem", "group": group, "slot": slot }))
     }
 }

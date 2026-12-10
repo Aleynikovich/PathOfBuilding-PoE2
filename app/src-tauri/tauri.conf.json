@@ -24,7 +24,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http://gameart.localhost gameart:; font-src 'self' http://gameart.localhost gameart:; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {

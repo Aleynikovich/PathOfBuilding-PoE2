@@ -252,6 +252,85 @@ pub struct NodePower {
     pub timing: PowerTiming,
 }
 
+/// How to rank the gems for one socket (`gems.candidates` in `src/Ext/Engine/Gems.lua`). A missing field
+/// is None, so that a window can send only what it chooses.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct GemOptions {
+    /// "active" or "support". None: the kind of the gem in the socket; for a new socket supports, or
+    /// active gems in a group without gems.
+    pub kind: Option<String>,
+    /// One of the stats of PoB's "Sort gems by DPS" list ("CombinedDPS", "FullDPS", "TotalEHP"...).
+    /// None is the build's own choice.
+    pub stat: Option<String>,
+    /// The level every gem is worked out at: "max", "character", "current" (the level of the gem in the
+    /// socket) or a gem level. None is the build's default gem level setting.
+    pub level: Option<Value>,
+    /// "main": the stat of the build's main skill, as PoB's gem list measures it (None is this). "group":
+    /// the stat of the socket's own skill group, as if it were the main skill.
+    pub measure: Option<String>,
+}
+
+/// One gem in the socket, as PoB's gem list worked it out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GemRow {
+    /// The gem's key in PoB's gem data.
+    pub id: String,
+    /// The stat with this gem in the socket. None when PoB's number isn't finite.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<f64>,
+    /// false when the gem can't work there; `reason` then says why, in PoB's words where it has them.
+    pub usable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct GemPower {
+    /// "active", "support", or "new" for the first gem of a new skill group.
+    pub kind: String,
+    /// The skill group's index, or "new".
+    pub group: Value,
+    pub slot: u32,
+    /// The gem in the socket now.
+    pub current: Option<String>,
+    pub stat: String,
+    /// "main" or "group", as in [`GemOptions::measure`].
+    pub measure: String,
+    /// The stat as the build is now. None when PoB's number isn't finite.
+    pub base: Option<f64>,
+    /// Supports that can support a skill of the group; empty for active sockets.
+    pub can_support: Vec<String>,
+    /// Every candidate: the usable ones by value, best first, then the others.
+    pub rows: Vec<GemRow>,
+    /// `plan` is listing the candidates on engine 0, `run` working them out.
+    pub timing: PowerTiming,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GemCandidates {
+    kind: String,
+    group: Value,
+    slot: u32,
+    #[serde(default)]
+    current: Option<String>,
+    stat: String,
+    measure: String,
+    #[serde(default)]
+    base: Option<f64>,
+    ids: Vec<String>,
+    #[serde(default)]
+    can_support: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct GemRunAnswer {
+    #[serde(default)]
+    base: Option<f64>,
+    rows: Vec<GemRow>,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SliceAnswer {
@@ -391,20 +470,16 @@ impl Pool {
 
     /// Sends an edit of the build (`tree.alloc`, `tree.dealloc`, `tree.undo`, `tree.redo`) to
     /// every engine, so that they keep holding the same build, and returns what the build is
-    /// now: `summary` and `state`. An edit PoB refuses is an error and changes nothing.
+    /// now: `summary` and `state`. An edit PoB refuses is an error and changes nothing. Engines
+    /// that answer differently are an error that says which, and where their answers first differ.
     pub fn edit(&self, request: &Value) -> Result<Value> {
         let pending: Vec<Pending> = (0..self.len()).map(|engine| self.send(engine, request)).collect();
         let mut answers: Vec<Result<Value>> = pending.into_iter().map(Pending::wait).collect();
-        let agree = answers.windows(2).all(|pair| match (&pair[0], &pair[1]) {
-            (Ok(a), Ok(b)) => a["summary"] == b["summary"] && a["state"] == b["state"],
-            (Err(a), Err(b)) => a == b,
-            _ => false,
-        });
-        if !agree {
-            return Err(Error::new("the engines no longer hold the same build: load the build again"));
-        }
         if answers.is_empty() {
             return Err(Error::new("the pool has no engines"));
+        }
+        if let Some(disagreement) = disagreement(&answers) {
+            return Err(Error::new(format!("the engines no longer hold the same build ({disagreement}): load the build again")));
         }
         answers.swap_remove(0)
     }
@@ -459,6 +534,78 @@ impl Pool {
         Ok(NodePower { nodes, power_max, timing: PowerTiming { plan: plan_time, run: run_time, engines: engine_times } })
     }
 
+    /// Ranks the gems that could go into one socket of a skill group, as PoB's gem list does. `group` is
+    /// the group's index (counted from 1) or "new" for a new group; `slot` counts from 1, one past the
+    /// group's last gem being a new socket. Engine 0 lists the candidates, which are dealt to the engines
+    /// in turn, so that each gets as many of those that need a calculation. Every engine must hold the
+    /// same build ([`Pool::load_build`]).
+    pub fn gem_power(&self, group: &Value, slot: u32, options: &GemOptions) -> Result<GemPower> {
+        let began = Instant::now();
+        let request = json!({ "cmd": "gems.candidates", "group": group, "slot": slot, "kind": options.kind, "stat": options.stat, "level": options.level, "measure": options.measure });
+        let candidates: GemCandidates = serde_json::from_value(self.request(0, &request)?).map_err(|e| Error::new(format!("an engine's gem candidates have an unexpected shape: {e}")))?;
+        let plan_time = began.elapsed();
+
+        let began = Instant::now();
+        let mut shares: Vec<Vec<&String>> = vec![Vec::new(); self.len()];
+        for (index, id) in candidates.ids.iter().enumerate() {
+            shares[index % self.len()].push(id);
+        }
+        let pending: Vec<(usize, Pending)> = shares
+            .iter()
+            .enumerate()
+            .filter(|(_, ids)| !ids.is_empty())
+            .map(|(engine, ids)| {
+                let request = json!({ "cmd": "gems.run", "group": candidates.group, "slot": candidates.slot, "kind": candidates.kind, "ids": ids, "stat": candidates.stat, "level": options.level, "measure": candidates.measure });
+                (engine, self.send(engine, &request))
+            })
+            .collect();
+        let mut answers = Vec::with_capacity(pending.len());
+        for (engine, pending) in pending {
+            answers.push((engine, pending.wait_timed().map_err(|e| Error::new(format!("engine {engine}: {e}")))?));
+        }
+        let run_time = began.elapsed();
+
+        let mut rows = Vec::with_capacity(candidates.ids.len());
+        let mut seen = HashSet::new();
+        let mut engine_times = Vec::with_capacity(answers.len());
+        for (engine, (answer, spent)) in answers {
+            let share: GemRunAnswer = serde_json::from_value(answer).map_err(|e| Error::new(format!("an engine's gem ranking has an unexpected shape: {e}")))?;
+            // Each engine works its share out from the build it holds: a different base is a different build
+            if !same_number(share.base, candidates.base) {
+                let show = |base: Option<f64>| base.map_or_else(|| "none".to_string(), |base| base.to_string());
+                return Err(Error::new(format!(
+                    "the engines no longer hold the same build (base: {} on engine 0, {} on engine {engine}): load the build again",
+                    show(candidates.base),
+                    show(share.base)
+                )));
+            }
+            for row in share.rows {
+                if !seen.insert(row.id.clone()) {
+                    return Err(Error::new(format!("gem {} came back from more than one engine", row.id)));
+                }
+                rows.push(row);
+            }
+            engine_times.push(spent);
+        }
+        rows.sort_by(compare_gem_rows);
+
+        if self.idle_gc {
+            self.collect_garbage_later();
+        }
+        Ok(GemPower {
+            kind: candidates.kind,
+            group: candidates.group,
+            slot: candidates.slot,
+            current: candidates.current,
+            stat: candidates.stat,
+            measure: candidates.measure,
+            base: candidates.base,
+            can_support: candidates.can_support,
+            rows,
+            timing: PowerTiming { plan: plan_time, run: run_time, engines: engine_times },
+        })
+    }
+
     /// Collects garbage in every engine and waits. Returns the engines' Lua memory in MB.
     pub fn collect_garbage(&self) -> Result<f64> {
         let answers = self.broadcast(&json!({ "cmd": "gc" }))?;
@@ -495,6 +642,83 @@ fn compare_ids(a: &Value, b: &Value) -> Ordering {
         (None, Some(_)) => Ordering::Greater,
         (None, None) => a.to_string().cmp(&b.to_string()),
     }
+}
+
+/// Whether two engines' numbers for the same build agree. Some of PoB's numbers differ in the last digits between
+/// engines (the "removing this would give you" of item texts does), so they agree within a billionth of their size.
+fn same_number(a: Option<f64>, b: Option<f64>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => (a - b).abs() <= 1e-9 * a.abs().max(b.abs()),
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+
+/// What the engines' answers to one edit disagree on, in a few words: which engines differ from engine 0, and the first
+/// place in the answer (`summary` and `state`, or the refusal) where the first of them does, with both values. None
+/// when they all agree.
+fn disagreement(answers: &[Result<Value>]) -> Option<String> {
+    let compared = |answer: &Result<Value>| match answer {
+        Ok(answer) => json!({ "summary": answer["summary"], "state": answer["state"] }),
+        Err(error) => json!({ "error": error.to_string() }),
+    };
+    let first = compared(answers.first()?);
+    let mut engines = Vec::new();
+    let mut place = None;
+    for (engine, answer) in answers.iter().enumerate().skip(1) {
+        let other = compared(answer);
+        if let Some((path, a, b)) = first_difference(&first, &other, String::new()) {
+            engines.push(engine.to_string());
+            place.get_or_insert_with(|| format!("{path}: {} vs {}", shown(a), shown(b)));
+        }
+    }
+    let place = place?;
+    let who = match engines.as_slice() {
+        [one] => format!("engine {one} differs from engine 0 at"),
+        [first, ..] => format!("engines {} differ from engine 0; engine {first} at", engines.join(", ")),
+        [] => return None,
+    };
+    Some(format!("{who} {place}"))
+}
+
+/// The first path (`summary.stats.Life`, `state.reach[3]`) at which two answers differ, keys in sorted order, with
+/// the value of each there (None where one has nothing).
+fn first_difference<'a>(a: &'a Value, b: &'a Value, path: String) -> Option<(String, Option<&'a Value>, Option<&'a Value>)> {
+    if a == b {
+        return None;
+    }
+    let inner = |x: Option<&'a Value>, y: Option<&'a Value>, path: String| match (x, y) {
+        (Some(x), Some(y)) => first_difference(x, y, path),
+        (x, y) => Some((path, x, y)),
+    };
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            let keys: std::collections::BTreeSet<&String> = x.keys().chain(y.keys()).collect();
+            let key = keys.into_iter().find(|key| x.get(*key) != y.get(*key))?;
+            inner(x.get(key), y.get(key), if path.is_empty() { key.clone() } else { format!("{path}.{key}") })
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            let index = (0..x.len().max(y.len())).find(|index| x.get(*index) != y.get(*index))?;
+            inner(x.get(index), y.get(index), format!("{path}[{index}]"))
+        }
+        _ => Some((path, Some(a), Some(b))),
+    }
+}
+
+/// A value of an answer for a one-line message: JSON, cut short.
+fn shown(value: Option<&Value>) -> String {
+    const MOST: usize = 60;
+    let Some(value) = value else { return "nothing".to_string() };
+    let text = value.to_string();
+    match text.char_indices().nth(MOST) {
+        Some((end, _)) => format!("{}...", &text[..end]),
+        None => text,
+    }
+}
+
+/// The order of `gems.run`: usable gems first, then by value, best first (no value last), then by id.
+fn compare_gem_rows(a: &GemRow, b: &GemRow) -> Ordering {
+    let value = |row: &GemRow| row.value.filter(|value| !value.is_nan()).unwrap_or(f64::NEG_INFINITY);
+    b.usable.cmp(&a.usable).then_with(|| value(b).partial_cmp(&value(a)).unwrap_or(Ordering::Equal)).then_with(|| a.id.cmp(&b.id))
 }
 
 /// Makes this process ready to run PoB: enters its `src/` folder (PoB loads its files by
@@ -534,5 +758,49 @@ fn luajit_library(runtime: &Path) -> PathBuf {
         PathBuf::from("libluajit-5.1.dylib")
     } else {
         PathBuf::from("libluajit-5.1.so.2")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn engines_agree_on_a_number_up_to_its_last_digits() {
+        let dps = 123_456.789_012_345;
+        assert!(same_number(Some(dps), Some(dps)) && same_number(None, None) && same_number(Some(0.0), Some(0.0)));
+        assert!(same_number(Some(dps), Some(dps * (1.0 + 4.0 * f64::EPSILON))));
+        assert!(same_number(Some(-dps), Some(-dps - 1e-6)));
+        // Another build
+        for (a, b) in [(Some(dps), Some(dps + 0.01)), (Some(dps), None), (None, Some(0.0)), (Some(0.0), Some(1e-300)), (Some(1.0), Some(-1.0))] {
+            assert!(!same_number(a, b) && !same_number(b, a), "{a:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn a_disagreement_says_which_engines_where_and_both_values() {
+        let answer = |life: f64, reach: Value| -> Result<Value> { Ok(json!({ "ok": true, "summary": { "stats": { "Life": life } }, "state": { "reach": reach }, "ms": life })) };
+        let refused = |message: &str| -> Result<Value> { Err(Error::new(message)) };
+        let reach = || json!([[1, 2], [3, 1]]);
+
+        // Only the summary and the state count, and the same refusal is agreement
+        assert_eq!(disagreement(&[answer(100.0, reach()), answer(100.0, reach()), answer(100.0, reach())]), None);
+        assert_eq!(disagreement(&[answer(100.0, reach()), Ok(json!({ "summary": { "stats": { "Life": 100.0 } }, "state": { "reach": reach() }, "ms": 7 }))]), None);
+        assert_eq!(disagreement(&[refused("there is nothing to undo"), refused("there is nothing to undo")]), None);
+        assert_eq!(disagreement(&[]), None);
+
+        // A last digit
+        let text = disagreement(&[answer(100.0, reach()), answer(100.0, reach()), answer(100.000_000_000_000_01, reach())]).expect("a difference");
+        assert_eq!(text, "engine 2 differs from engine 0 at summary.stats.Life: 100.0 vs 100.00000000000001");
+        // Two engines, the first of them in an array that is shorter
+        let text = disagreement(&[answer(1.0, reach()), answer(1.0, json!([[1, 2]])), answer(1.0, json!([[1, 3], [3, 1]]))]).expect("a difference");
+        assert_eq!(text, "engines 1, 2 differ from engine 0; engine 1 at state.reach[1]: [3,1] vs nothing");
+        // One engine refused
+        let text = disagreement(&[answer(1.0, reach()), refused("node 7 is already allocated")]).expect("a difference");
+        assert_eq!(text, "engine 1 differs from engine 0 at error: nothing vs \"node 7 is already allocated\"");
+        // A long value is cut short
+        let long = json!("x".repeat(500));
+        let text = disagreement(&[answer(1.0, long.clone()), answer(1.0, json!(["x"]))]).expect("a difference");
+        assert!(text.starts_with("engine 1 differs from engine 0 at state.reach: \"xxx") && text.ends_with("... vs [\"x\"]") && text.len() < 160, "{text}");
     }
 }
