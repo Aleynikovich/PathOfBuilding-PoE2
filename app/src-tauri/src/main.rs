@@ -14,7 +14,7 @@ mod popout;
 mod session;
 
 use pob_engine::GemOptions;
-use session::{Edited, GemRanking, Opened, Power, Shared, Status};
+use session::{Edited, GemRanking, Opened, Power, Shared, Status, UptimeNumbers};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::webview::PageLoadEvent;
@@ -139,6 +139,18 @@ async fn remove_gem(shared: State<'_, Arc<Shared>>, group: u32, slot: u32) -> Re
     blocking(&shared, move |shared| shared.remove_gem(group, slot)).await
 }
 
+/// Replaces the build's uptimes (`src/Ext/Engine/Uptime.lua`); answers with them as the engine keeps them.
+#[tauri::command]
+async fn set_uptimes(shared: State<'_, Arc<Shared>>, uptimes: serde_json::Value) -> Result<serde_json::Value, String> {
+    blocking(&shared, move |shared| shared.set_uptimes(uptimes)).await
+}
+
+/// The build's numbers averaged over the states of its uptimes.
+#[tauri::command]
+async fn uptime_numbers(shared: State<'_, Arc<Shared>>, ticket: u64) -> Result<Option<UptimeNumbers>, String> {
+    blocking(&shared, move |shared| shared.uptime_numbers(ticket)).await
+}
+
 /// One file of the passive tree's artwork, ready for the graphics card (see art.rs).
 #[tauri::command]
 async fn tree_art(shared: State<'_, Arc<Shared>>, version: String, file: String) -> Result<tauri::ipc::Response, String> {
@@ -233,7 +245,7 @@ fn main() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, reload_build, save_build, edit_tree, node_power, tree_art, game_art, set_main_skill, set_config, preview_node, close_popout, gem_catalog, gem_power, gem_tooltip, set_gem, edit_gem, remove_gem])
+        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, reload_build, save_build, edit_tree, node_power, tree_art, game_art, set_main_skill, set_config, preview_node, close_popout, gem_catalog, gem_power, gem_tooltip, set_gem, edit_gem, remove_gem, set_uptimes, uptime_numbers])
         .run(tauri::generate_context!())
         .expect("the window couldn't be opened");
 }
