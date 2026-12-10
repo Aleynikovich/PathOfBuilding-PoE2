@@ -45,7 +45,7 @@ impl LuaLib {
         // SAFETY: loading LuaJIT runs no code of ours, and each symbol is read with the
         // signature the Lua 5.1 C API documents for it.
         unsafe {
-            let library = Library::new(path).map_err(|e| Error::new(format!("can't load LuaJIT from {}: {e}", path.display())))?;
+            let library = open_library(path).map_err(|e| Error::new(format!("can't load LuaJIT from {}: {e}", path.display())))?;
             macro_rules! symbol {
                 ($kind:ty, $name:literal) => {{
                     let found: $kind = *library
@@ -65,6 +65,21 @@ impl LuaLib {
             let set_top = symbol!(SetTop, "lua_settop");
             Ok(Arc::new(LuaLib { new_state, close, open_libs, load_buffer, pcall, get_field, push_lstring, to_lstring, set_top, _library: library }))
         }
+    }
+}
+
+/// Opens LuaJIT. On Linux and macOS a native Lua module (lua-utf8.so) isn't linked against LuaJIT: it
+/// expects the program that loads it to provide the Lua C API, as the `luajit` program does. So LuaJIT's
+/// functions are made visible to the libraries opened after it. Windows DLLs name lua51.dll themselves.
+unsafe fn open_library(path: &Path) -> std::result::Result<Library, libloading::Error> {
+    #[cfg(unix)]
+    {
+        use libloading::os::unix::{Library as UnixLibrary, RTLD_GLOBAL, RTLD_LAZY};
+        UnixLibrary::open(Some(path), RTLD_LAZY | RTLD_GLOBAL).map(Library::from)
+    }
+    #[cfg(not(unix))]
+    {
+        Library::new(path)
     }
 }
 

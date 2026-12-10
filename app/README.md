@@ -117,6 +117,30 @@ The window keeps its own data in `%LOCALAPPDATA%\io.github.aleynikovich.pathofsl
 preferences (in the web view's storage) and the cache of the game's pictures (`gameart\`). Builds stay where
 PoB keeps them.
 
+#### On Linux (in progress, issue #2)
+
+The window and the engines build and run on Ubuntu 24.04: a build opens, the tree draws, and node power gives the
+same numbers as on Windows. So far that has been checked in a container without a GPU, not on a desktop. Besides
+Rust, it needs:
+
+- Node.js 22 or newer, from nodejs.org or nvm. Ubuntu's own package (Node 18) is too old for Vite.
+- Tauri's system packages: `sudo apt install build-essential pkg-config curl file libwebkit2gtk-4.1-dev
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`.
+- LuaJIT from July 2026 or later. PoB's Lua uses `+=`, which older LuaJIT can't read, Ubuntu's package
+  included. Build the commit PoB's own test image uses:
+
+  ```
+  git clone https://github.com/LuaJIT/LuaJIT && cd LuaJIT
+  git checkout 2460b3ff93a1c955de3d62cfc825de7d68dc272e
+  make -j && sudo make install && sudo ldconfig
+  ```
+
+- The `luautf8` module: `sudo apt install lua5.1 liblua5.1-0-dev luarocks`, then
+  `sudo luarocks --lua-version 5.1 install luautf8 0.1.6-1`.
+
+Then `npm install` and `npm run app` as above. Once issue #1 is done, LuaJIT and luautf8 are built into the program and
+neither needs installing.
+
 ### How it is built
 
 - `src-tauri/` (Rust) is the program. `main.rs` holds the commands the window can send; `session.rs` owns the
@@ -324,11 +348,12 @@ changed file is an error, never a crash.
   changing class or ascendancy, and a build's other tree specs. The build is calculated with them as saved.
 - The pictures need Path of Exile 2 installed on the same PC. The standalone (non-Steam) client's files, which
   are in one `Content.ggpk`, can't be read yet; without the game the panes show text.
-- Windows is the only platform the window has been run on.
+- Windows is the only platform the window has been used on. On Linux it builds, opens a build and draws the tree
+  (Ubuntu 24.04, in a container without a GPU); the rest is issue #2, macOS is issue #4.
 - A node power run can't be stopped. An edit made while one is running waits for it to finish.
 - Node power and the gem picker's rankings are split across engines. Item comparisons are not.
 - Pinning, and using PoB's bundled LuaJIT, are Windows only. On Linux the engines use the system's LuaJIT
-  (or the library named in `POB_LUAJIT`) and need the `luautf8` module installed; that path is untested.
+  (or the library named in `POB_LUAJIT`) and its `luautf8` module: see "On Linux" under Running it.
 - If upstream changes how PowerBuilder walks the tree, the slicing may stop matching. The spec catches
   that, and the nightly sync then leaves `main` alone and opens an issue.
 
