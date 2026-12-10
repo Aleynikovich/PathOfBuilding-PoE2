@@ -23,9 +23,17 @@ describe("Engine node power", function()
 		calcsTab.powerStat = NodePower.FindStat(stat)
 		calcsTab.nodePowerMaxDepth = maxDepth
 		calcsTab.powerMax = nil
+		calcsTab.pathPowerQueue = nil
 		local builder = coroutine.create(calcsTab.PowerBuilder)
 		while coroutine.status(builder) ~= "dead" do
 			assert(coroutine.resume(builder, calcsTab))
+		end
+		-- PowerBuilder only queues the whole-path calculations; the power report runs them next
+		if calcsTab.pathPowerQueue then
+			builder = coroutine.create(calcsTab.PathPowerBuilder)
+			while coroutine.status(builder) ~= "dead" do
+				assert(coroutine.resume(builder, calcsTab))
+			end
 		end
 		local nodes, count = { }, 0
 		for nodeId, node in pairs(build.spec.nodes) do
@@ -43,6 +51,7 @@ describe("Engine node power", function()
 			powerMax[field] = calcsTab.powerMax[field]
 		end
 		calcsTab.powerStat, calcsTab.nodePowerMaxDepth, calcsTab.powerMax = nil, nil, nil
+		calcsTab.pathPowerQueue = nil
 		return { nodes = nodes, count = count, powerMax = powerMax }
 	end
 

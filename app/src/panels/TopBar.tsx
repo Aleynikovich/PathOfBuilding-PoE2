@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { EngineStatus, Summary, TreeState } from "../api";
 import { PANES, PANE_TITLE, type PaneId } from "./layout";
+import { LayoutTabs } from "./LayoutTabs";
 
 interface LayoutProps {
   /** The panes that are in the workspace. */
@@ -85,6 +86,7 @@ export function TopBar({ status, name, summary, state, editing, buildsOpen, buil
           <span>No build open</span>
         )}
       </div>
+      {layout && <LayoutTabs />}
       <div className="topbar-actions">
         {layout && <LayoutMenu {...layout} />}
         <button className="btn" disabled={!state?.canUndo || editing} onClick={onUndo} title="Undo (Ctrl+Z)">Undo</button>
