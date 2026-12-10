@@ -55,7 +55,8 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   saved. The tree is drawn with the game's artwork, with the build's ascendancy in the middle circle. Node
   power (a mark on every node for what it would add, and the best next nodes) is off until asked for with the
   Power button or the `P` key. One engine runs the build; the others start when node power or gem power is
-  asked for, and stop after 5 minutes without either, so the window stays light next to the game. Gear is shown as the game's inventory, and skills as rows in the style of the
+  asked for (the work starts at once on the first engine, and the others join it as they come up), and stop
+  after 5 minutes without either, so the window stays light next to the game. Gear is shown as the game's inventory, and skills as rows in the style of the
   game's Skills panel, with a gem picker in the shape of the game's Gemcutting window that shows what each gem
   would change in its socket. Item art, skill and gem icons, the game's interface frames and its fonts are read
   at run time from your own Path of Exile 2 install (the Steam version; `POE2_PATH` points at it by hand); none

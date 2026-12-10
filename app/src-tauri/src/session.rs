@@ -206,13 +206,14 @@ impl Shared {
     }
 
     /// Starts the engines for node power and gem power that aren't running, without waiting for them: they load
-    /// the build and join the work as they come up.
-    fn prepare_power(&self, session: &mut Session) -> Result<()> {
+    /// the build and join the work as they come up. Engine 0 does the work alone if they can't start.
+    fn prepare_power(&self, session: &mut Session) {
         if session.pool.needs_extra_engines() {
-            session.pool.begin_extra_engines()?;
+            if let Err(error) = session.pool.begin_extra_engines() {
+                eprintln!("path-of-slop: the engines for node power couldn't start: {error}");
+            }
         }
         self.show_engines(&mut session.pool);
-        Ok(())
     }
 
     /// Adds the engines that have come up, and shows how many run and whether others are starting.
@@ -282,9 +283,9 @@ impl Shared {
         lock(&self.status).pob_root.as_ref().map(PathBuf::from)
     }
 
-    /// Starts engine 0 and waits until PoB has loaded in it. The others start when node power or gem power need
-    /// them: one per physical core, at most 8 (`POB_ENGINES` overrides the number). Takes a few seconds; call it
-    /// off the main thread.
+    /// Starts engine 0 and waits until PoB has loaded in it, then tells the window (if it listens yet: see
+    /// [`Shared::on_status`]). The others start when node power or gem power need them: one per physical core, at
+    /// most 8 (`POB_ENGINES` overrides the number). Takes a few seconds; call it off the main thread.
     pub fn start_engines(&self) -> Status {
         let outcome = find_pob_root(None).and_then(|root| {
             let mut config = PoolConfig::new(&root);
@@ -315,6 +316,9 @@ impl Shared {
             Err(error) => Status { state: "failed", engines: 0, capacity: 0, growing: false, pinned: false, boot_ms: 0, error: Some(error.to_string()), pob_root: None, pob_version: None },
         };
         *lock(&self.status) = status.clone();
+        if let Some(tell) = lock(&self.notify).as_ref() {
+            tell(status.clone());
+        }
         status
     }
 
@@ -441,7 +445,7 @@ impl Shared {
             return Err(Error::new("no build is open"));
         }
         let began = Instant::now();
-        self.prepare_power(session)?;
+        self.prepare_power(session);
         let options = PowerOptions { stat: stat.clone(), max_depth };
         let power = session.pool.node_power_as_engines_join(&options, &mut |part: PowerProgress| {
             let engines = part.engines;
@@ -499,7 +503,7 @@ impl Shared {
             return Err(Error::new("no build is open"));
         }
         let began = Instant::now();
-        self.prepare_power(session)?;
+        self.prepare_power(session);
         let ranking = session.pool.gem_power_as_engines_join(&group, slot, &options);
         self.power_done(session);
         let ranking = ranking?;

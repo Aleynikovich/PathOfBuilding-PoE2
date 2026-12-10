@@ -15,9 +15,9 @@ use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// While engines start, the work is cut into this many slices per engine the pool has when all of them run, so that
-/// the ones that join late still find work. Each slice costs a little more than its nodes (PowerBuilder works the
-/// build out once before them): see `app/README.md`, Measured.
-const SLICES_PER_ENGINE: usize = 2;
+/// the ones that join late still find work, and node power's list fills in in small steps. A slice costs next to
+/// nothing beyond its nodes: an empty one takes about 1 ms.
+const SLICES_PER_ENGINE: usize = 4;
 
 /// Node power so far, while the engines work it out.
 #[derive(Debug, Clone, Copy)]

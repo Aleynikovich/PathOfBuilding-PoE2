@@ -197,10 +197,14 @@ and the process around it is bigger (issue #7 looks into that). The window keeps
   the build as it is at that moment: each loads the build as it was opened and repeats every edit made since,
   in order, so it holds the same build with the same undo history as engine 0, unsaved changes included.
   (Loading a saved copy instead would not do: PoB breaks ties between equally short paths to a node by the
-  order the nodes were allocated in, so engines with another history can disagree.) The first run after
-  they stopped waits for this, 2.4 s for 8 engines plus the edits to repeat, and the window says so: the
-  engine count in the top bar reads "Starting engines...", and the node power list and the gem picker say
-  the engines are starting instead of "Calculating".
+  order the nodes were allocated in, so engines with another history can disagree.)
+- Node power and gem power don't wait for them. Engine 0 starts on the work at once, cut into 4 slices per
+  engine, and takes the next slice whenever it is free. Each other engine joins as soon as it holds the build
+  (an edit made while it started is repeated on it then) and is checked against engine 0, and takes slices
+  too. How the work is cut doesn't change a number, so the result is the one all engines give. Node power
+  sends the window each slice as it comes back, so the list of the best nodes fills in while the engines
+  start: "1,234 nodes so far on 3 engines, more starting". The top bar reads "Starting engines... 3 of 8".
+  Engines that come up after the work is done join at once, so the next run has them.
 - The other engines stop after 5 minutes without node power or gem power, and the memory comes back. Each
   run starts the 5 minutes again. The timer is a thread asleep until the deadline (`idle.rs`), not a poll, so
   it uses no CPU.
@@ -332,7 +336,11 @@ Rust side (`app/engine/`):
 - `pool.rs` starts the engines, sends requests, and runs node power: one engine makes the plan, every engine
   works on its slice at the same time, the answers are merged. It can start with engine 0 only
   (`PoolConfig::lazy`): `start_extra_engines` starts the rest and brings them to the current build,
-  `stop_extra_engines` stops them again. It remembers the build as loaded and the edits made since for that. `edit` sends an edit to every engine and
+  `stop_extra_engines` stops them again. It remembers the build as loaded and the edits made since for that.
+  `pool/joining.rs` does the same without waiting: `begin_extra_engines` starts them, each joins when it is
+  ready (`adopt_started_engines`, or `PoolConfig::on_engine_ready` to hear of it), and
+  `node_power_as_engines_join` and `gem_power_as_engines_join` hand out slices to whichever engine is free,
+  the ones that join on the way included. `edit` sends an edit to every engine and
   checks that they still agree; when they don't, the error names the engines, the first place the answers
   differ and both values.
 - `worker.rs` is the engine process. The pool starts its own program again with `engine-worker` as the first
