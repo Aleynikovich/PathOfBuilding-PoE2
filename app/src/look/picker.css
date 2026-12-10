@@ -150,6 +150,7 @@
 .noart .gc-tabs { border-right: 1px solid var(--line-strong); }
 .noart .gc-tab { border: 1px solid var(--line); }
 .noart .gc-tab img { display: none; }
+.noart .gc-tab { grid-template-columns: minmax(0, 1fr) auto; }
 .noart .gc-tab.is-match { border-color: var(--gold); }
 .noart .gc-tabs-divider { height: 1px; margin: 6px 0; background: var(--line-strong); }
 
@@ -410,11 +411,12 @@
   .gc-tabs { flex-direction: row; gap: 3px; padding: 6px 8px 4px; overflow: auto hidden; background-size: 100% 300%; }
   .gc-tab { grid-template-columns: 26px auto auto; height: 36px; gap: 6px; padding: 0 9px 0 6px; font-size: 14px; }
   .gc-tab img { width: 26px; height: 26px; }
+  .noart .gc-tab { grid-template-columns: auto auto; }
   .noart .gc-tab.is-on { box-shadow: inset 0 -2px 0 var(--gold); }
   .gc-tabs-divider { width: 1px; height: auto; margin: 4px 3px; background: var(--line-strong); }
   .gc-title { grid-template-columns: 56px 1fr 56px; }
   .gc-close { right: -42px; }
-  .gc-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 10px; padding: 0 10px; }
+  .gc-foot { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 10px; padding: 0 10px 0 64px; }
   .gc-foot .count { display: none; }
   .gc-scroll { padding: 4px 8px 8px 6px; }
   .gc-gems { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
