@@ -35,7 +35,13 @@ local entries, cursor = { }, 0
 -- The part objects the journal belongs to, and the top of each one's undo stack when it last looked
 local objects, tops = { }, { }
 
+-- Parts PoB keeps no undo stack for, which the engine keeps one for itself (Journal.AddPart)
+local addedParts = { }
+
 local function objectOf(build, part)
+	if addedParts[part] then
+		return addedParts[part](build)
+	end
 	if part == "tree" then
 		return build.spec
 	elseif part == "skills" then
@@ -246,6 +252,16 @@ end
 
 function Journal.CanRedo(build)
 	return inStep(build) and cursor < #entries
+end
+
+-- Adds a part PoB keeps no undo stack for, such as the character level (Ext/Engine/BuildInfo). `objectFor(build)` gives
+-- the part's UndoHandler for the loaded build: a new one for each build loaded, the same one until the next. Call it
+-- before the first build is loaded.
+function Journal.AddPart(name, objectFor)
+	if not addedParts[name] then
+		t_insert(PARTS, name)
+	end
+	addedParts[name] = objectFor
 end
 
 -- The parts of every entry, oldest first, and how many of them can be undone: for tests and for looking into it
