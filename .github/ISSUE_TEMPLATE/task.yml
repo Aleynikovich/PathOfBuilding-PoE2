@@ -1,0 +1,37 @@
+name: Task
+description: A change to make. Written so that a person, or their coding agent, can do it without asking.
+labels: [task]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: The change, and why it's wanted. Link screenshots of the game's own screen if the look should follow it.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where
+      description: The pane, files or folders it's likely in, if you know (see the table in AGENTS.md).
+      placeholder: e.g. app/src/panels/GemPicker.tsx, src/Ext/Engine/Gems.lua
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: What has to be true for this to count as done. One line each.
+      placeholder: |
+        - The gem picker shows each gem's level under its name
+        - Changing the level in the picker changes the DPS shown
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: How to check it
+      description: Tests to add or run, what to click through, which build to use (a build code is fine).
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else. Out of scope, things to watch for, related issues.

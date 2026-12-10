@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A wrong number that Path of Building shows too
+    url: https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/issues/new/choose
+    about: Calculations and game data come from Path of Building unchanged. Report it there; the fix reaches Path of Slop the night after it's merged.

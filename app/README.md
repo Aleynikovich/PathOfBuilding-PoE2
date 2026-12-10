@@ -103,7 +103,7 @@ Needs Rust (`winget install Rustlang.Rustup`), Node.js, and WebView2, which Wind
 cd app
 npm install
 npm run app          # development: opens the window, reloads when the code changes
-npm run app:build    # release: builds app\target\release\pob-app.exe
+npm run app:build    # release: builds app\target\release\path-of-slop.exe
 ```
 
 For the game's pictures the game has to be installed on the same PC (see above); nothing needs setting up
@@ -112,6 +112,10 @@ when it is the Steam version in a Steam library.
 The first run compiles for a few minutes. The program has to stay inside this checkout: it finds PoB's `src/`
 and `runtime/` by walking up from its own folder (or set `POB_ROOT`). `POB_ENGINES=4` starts four engines
 instead of one per core.
+
+The window keeps its own data in `%LOCALAPPDATA%\io.github.aleynikovich.pathofslop`: the saved arrangement and
+preferences (in the web view's storage) and the cache of the game's pictures (`gameart\`). Builds stay where
+PoB keeps them.
 
 ### How it is built
 
@@ -305,8 +309,8 @@ changed file is an error, never a crash.
 - `spec/System/TestEngineGems_spec.lua` (same): the rankings equal PoB's own gem list, a gem put in gives the
   number promised, gem edits do what PoB's gem boxes do, and undo and redo work across tree, gems and
   configuration.
-- `cargo test --release` in `app/` (Windows, not in CI yet): three engine processes give the numbers of
-  one engine, over real pipes, also after an edit; build codes, build files and the build list; which
+- `cargo test --release` in `app/` (Windows; CI runs it, `.github/workflows/slop-app.yml`): three engine
+  processes give the numbers of one engine, over real pipes, also after an edit; build codes, build files and the build list; which
   addresses may open a pop-out window, and the bookkeeping that keeps a closing pop-out from hanging the app;
   the `pob-gameart` crate (finding the install, the index, bundles, pictures, the cache) and the `gameart`
   address scheme.
@@ -327,3 +331,9 @@ changed file is an error, never a crash.
   (or the library named in `POB_LUAJIT`) and need the `luautf8` module installed; that path is untested.
 - If upstream changes how PowerBuilder walks the tree, the slicing may stop matching. The spec catches
   that, and the nightly sync then leaves `main` alone and opens an issue.
+
+## Licence
+
+The code in this folder is MIT, like the rest of the source. Built copies of `path-of-slop.exe` are distributed
+under the GPL-3.0-or-later, because `oozextract` is a port of the GPL `ooz`: see `FORK.md` (Licences),
+`licenses/GPL-3.0.txt`, and `tools/notices.py`, which lists everything a build is made from.

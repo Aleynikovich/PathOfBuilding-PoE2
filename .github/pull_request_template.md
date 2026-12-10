@@ -1,14 +1,17 @@
-Fixes # .
+Closes #
 
-### Description of the problem being solved:
+### What changed and why
 
-### Steps taken to verify a working solution:
--
--
--
+### How it was checked
+<!-- Tests run, and what you clicked through in the window. -->
 
-### Link to a build that showcases this PR:
+### Screenshots
+<!-- For anything visible. Also on a wide window if the layout changed. -->
 
-### Before screenshot:
-
-### After screenshot:
+### Checklist
+- [ ] One issue, one change
+- [ ] `npm run build` and `cargo test --release --workspace` pass in `app/`; Lua specs pass if `src/Ext/` changed
+- [ ] Upstream files untouched, or changed by small hooks only
+- [ ] No files from the game committed; new dependencies have permissive licences
+- [ ] `app/README.md` or `FORK.md` updated if behaviour changed
+- [ ] I read the whole diff myself

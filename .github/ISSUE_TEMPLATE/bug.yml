@@ -1,0 +1,48 @@
+name: Bug
+description: Something in Path of Slop (the window, node power, game art, live sync) doesn't work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If Path of Building shows the same wrong number, report it to [Path of Building](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/issues) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Open the build below
+        2. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: build
+    attributes:
+      label: Build code
+      description: If a build is involved, its build code.
+      render: text
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: If it's in the window. Drag the picture in here.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release (e.g. slop-v0.1.0) or the commit you built from.
+  - type: dropdown
+    id: game
+    attributes:
+      label: Is Path of Exile 2 installed on this PC?
+      options:
+        - Yes, from Steam
+        - Yes, the standalone client
+        - No

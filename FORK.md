@@ -1,6 +1,10 @@
-# This fork
+# Path of Slop: how the fork is kept
 
-Personal fork of [PathOfBuildingCommunity/PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
+Path of Slop is a fork of [PathOfBuildingCommunity/PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2),
+built by a few friends. This file is about how the fork is kept. For contributors: the front page is
+`.github/README.md` (GitHub shows it instead of upstream's `README.md`), the guide `.github/CONTRIBUTING.md`, and
+the instructions for coding agents `AGENTS.md`. Upstream's own `README.md` and `CONTRIBUTING.md` stay as
+upstream has them, so they never conflict in the nightly merge.
 
 ## Branches
 
@@ -39,8 +43,8 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   faster than PoB's own node power on an 8-core PC. It comes as a command-line program, `pob-engine`, and is
   what the new window below runs on; PoB's own window doesn't use it. Usage, design and measurements:
   `app/README.md`. Specs: `spec/System/TestEngineNodePower_spec.lua`, and `cargo test --release` in `app/`.
-- **A new window** (`app/src/`, `app/src-tauri/`, `app/gameart/`). A separate program, `pob-app`, built with
-  Tauri. One window for the build, made of seven panes (PoB's stats, gear, the passive tree, skills, the best
+- **A new window** (`app/src/`, `app/src-tauri/`, `app/gameart/`). A separate program, `path-of-slop.exe`,
+  built with Tauri. One window for the build, made of seven panes (PoB's stats, gear, the passive tree, skills, the best
   next nodes, calcs and configuration) laid out side by side to fit the window's width. Panes can be dragged
   into other boxes, share a box as tabs, float, or pop out into windows of their own, and the arrangement is
   saved. The tree is drawn with the game's artwork, with the build's ascendancy in the middle circle. Node
@@ -74,3 +78,29 @@ Leave out the spec path to run the whole suite (slow), or loop over `spec/System
 - Keep edits to upstream files to small hooks, and don't reformat upstream code.
 - Leave `manifest.xml` alone: running from a clone is dev mode and never self-updates,
   so the manifest only matters for installers.
+
+## CI
+
+- `fork-tests.yml`: all Lua specs (upstream's and the fork's), on pushes and pull requests to `main`.
+- `slop-app.yml`: the window on Windows (type check, bundle, `cargo test --release`) and `cargo deny check
+  licenses` against `app/deny.toml`, when `app/` or `src/Ext/` changes.
+- Upstream's own workflows are switched off in this repository, except "Run Tests" and "Spell Checker", which
+  only run when the nightly sync updates `dev`.
+
+## Releases
+
+Push a tag `slop-vX.Y.Z` (never `vX.Y.Z`: those are upstream's). `slop-release.yml` builds
+`path-of-slop.exe`, puts it in a folder with `src/`, `runtime/` (without PoB's classic exe and updater),
+`manifest.xml`, `LICENSE.md`, `THIRD-PARTY-NOTICES.txt` (from `app/tools/notices.py`) and `GPL-3.0.txt`,
+zips it and makes a draft release. It becomes public when the draft is published. Run the workflow by hand to
+get the zip as a workflow artifact instead.
+
+Only the new window is in the zip. PoB's classic window with LiveSync runs from a clone: LiveSync logs in with
+PoB's own OAuth client id (`pob`), which shouldn't be handed out in builds.
+
+## Licences
+
+The source is MIT, like upstream. `oozextract` (used in `app/gameart/src/oodle.rs`) is labelled MIT but is a
+port of `ooz`, which is GPL-3.0-or-later, so built copies of `path-of-slop.exe` are distributed under the
+GPL-3.0-or-later, with the licence text and the source link in every release. Replacing the decoder would make
+builds MIT again: it is one function and one line in `app/gameart/Cargo.toml`.
