@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { EngineStatus, Summary, TreeState } from "../api";
 import { PANES, PANE_TITLE, type PaneId } from "./layout";
+import { UpdateNotice } from "./UpdateNotice";
 
 interface LayoutProps {
   /** The panes that are in the workspace. */
@@ -86,6 +87,7 @@ export function TopBar({ status, name, summary, state, editing, buildsOpen, buil
         )}
       </div>
       <div className="topbar-actions">
+        <UpdateNotice />
         {layout && <LayoutMenu {...layout} />}
         <button className="btn" disabled={!state?.canUndo || editing} onClick={onUndo} title="Undo (Ctrl+Z)">Undo</button>
         <button className="btn" disabled={!state?.canRedo || editing} onClick={onRedo} title="Redo (Ctrl+Y)">Redo</button>
