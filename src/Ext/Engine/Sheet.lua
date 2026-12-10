@@ -258,6 +258,7 @@ function Sheet.Items(build)
 				on = on,
 				weaponSet = slot.weaponSet,
 				parent = slot.parentSlot and slot.parentSlot.slotName,
+				id = item.id,
 				name = item.name,
 				title = item.title,
 				base = item.baseName,
