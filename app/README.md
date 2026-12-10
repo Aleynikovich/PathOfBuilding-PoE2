@@ -202,8 +202,9 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   icon; the 22 supports without are ones the game gives no icon. The map is cached with the pictures. A
   table that doesn't match its layout is refused, not guessed at. On the page, a picture (`GameImg`) is loaded
   when it is drawn and decoded when painted, not lazily and not off to the side, so a grid doesn't fill in
-  while it scrolls; a picture a pane only needs on hover (the gem picker's glow) is loaded when the pane opens
-  (`gameart/preload.ts`). Nothing is loaded at start, and nothing while the window is idle.
+  while it scrolls; a picture a pane only needs on hover or on a click (the gem picker's glow, its selected tab)
+  is loaded when the pane opens (`gameart/preload.ts`). Nothing is loaded at start, and nothing while the window
+  is idle.
 - Everything shown comes from the engines, which got requests for it. `src/Ext/Engine/Tree.lua`: `tree` (every
   node with position, text and artwork, the connections, what is allocated, how to reach the rest),
   `tree.alloc`, `tree.dealloc`, and `tree.preview` (what allocating or removing one node would change, for the
@@ -235,8 +236,8 @@ a share of the passive tree. The results are the same numbers PoB itself produce
 
 ## Engines on demand
 
-Every engine is a whole copy of PoB, so engines cost memory: about 0.15 GB of Lua memory each on the PCs below,
-and the process around it is bigger (issue #7 looks into that). The window keeps that low while you aren't asking for node power or gem power:
+Every engine is a whole copy of PoB, so engines cost memory: about 0.15 GB of live Lua data each, and 0.3 GB
+for the process around it (see "Memory per engine" below). The window keeps that low while you aren't asking for node power or gem power:
 
 - One engine, engine 0, runs from the start. It serves the build, its stats, the calcs, the tree and every
   tooltip.
@@ -245,10 +246,14 @@ and the process around it is bigger (issue #7 looks into that). The window keeps
   the build as it is at that moment: each loads the build as it was opened and repeats every edit made since,
   in order, so it holds the same build with the same undo history as engine 0, unsaved changes included.
   (Loading a saved copy instead would not do: PoB breaks ties between equally short paths to a node by the
-  order the nodes were allocated in, so engines with another history can disagree.) The first run after
-  they stopped waits for this, 2.4 s for 8 engines plus the edits to repeat, and the window says so: the
-  engine count in the top bar reads "Starting engines...", and the node power list and the gem picker say
-  the engines are starting instead of "Calculating".
+  order the nodes were allocated in, so engines with another history can disagree.)
+- Node power and gem power don't wait for them. Engine 0 starts on the work at once, cut into 4 slices per
+  engine, and takes the next slice whenever it is free. Each other engine joins as soon as it holds the build
+  (an edit made while it started is repeated on it then) and is checked against engine 0, and takes slices
+  too. How the work is cut doesn't change a number, so the result is the one all engines give. Node power
+  sends the window each slice as it comes back, so the list of the best nodes fills in while the engines
+  start: "1,234 nodes so far on 3 engines, more starting". The top bar reads "Starting engines... 3 of 8".
+  Engines that come up after the work is done join at once, so the next run has them.
 - The other engines stop after 5 minutes without node power or gem power, and the memory comes back. Each
   run starts the 5 minutes again. The timer is a thread asleep until the deadline (`idle.rs`), not a poll, so
   it uses no CPU.
@@ -285,6 +290,8 @@ app\target\release\pob-engine.exe power <build.xml> --stat CombinedDPS
 - `--sort power` ranks by the single best node instead of the best gain per point.
 - `--json` prints every node instead of a table.
 - `pob-engine bench <build.xml>` times node power with different numbers of engines.
+- `pob-engine mem <build.xml>` prints what each engine process uses, as the system counts it, next to the
+  Lua heap (see "Memory per engine").
 - `pob-engine ask <build.xml> <request>...` sends JSON requests to one engine and prints the answers, for
   working on the engine: `pob-engine ask build.xml "{\"cmd\":\"tree.state\"}"`.
 - `pob-engine --help` lists the rest.
@@ -305,6 +312,46 @@ median of repeated runs in a pool that is already running.
 - Starting 8 engines takes 2.4 s. Loading a build into all of them takes 0.3 s.
 - The first run after starting is slower (0.7 s instead of 0.6 s) while LuaJIT warms up.
 - Every row gave exactly the same numbers as one engine.
+
+### Turning node power on
+
+The same PC, 2026-12-10, release builds, `witch61.xml`, game art cached. Other programs kept the CPU 13 to 25%
+busy throughout. Starting one engine, by phase:
+
+| Phase | One engine alone | Seven at once |
+|---|---|---|
+| Start the process | 3 to 6 ms | 3 to 6 ms each, all within 30 ms |
+| PoB's own start (`HeadlessWrapper.lua`, then `Engine.lua`) | 1.9 to 2.1 s | 2.2 to 3.1 s; 5 to 8 s while other programs are busy |
+| Load the build | 0.2 to 0.6 s | the same |
+| Repeat the edits made since | what each edit took on engine 0 (none in these runs) | the same |
+| Check it against engine 0 (`tree.state`, `summary`) | 55 to 135 ms | the same |
+| Node power, whole tree, offence/defence | 3.1 to 3.8 s on engine 0 alone | 0.6 to 0.7 s on 8 |
+
+- PoB's start is 0.3 s for `Modules/Main`, 0.5 s for its `OnInit` and 1.8 to 2.4 s for its first frame (the
+  Items tab alone 0.6 to 0.9 s). It reads 27 MB in 6,591 reads, all from the file cache.
+- Nothing makes the engines wait for each other: each one's CPU time equals its wall time, so none waits on a
+  lock, the disk or a pipe. Seven at once take longer because each needs more CPU, 2.8 to 3.3 s instead of
+  2.0 s: PoB's start, like its calculation, waits on memory and cache, which the cores share. Engines are pinned
+  to their core, so while other programs are busy an engine waits for its own core to be free.
+- Before, node power waited for the slowest engine, then checked the engines one after another (0.5 to 0.9 s
+  for seven), and only then started. Now engine 0 starts at once, and each engine joins when its own check is
+  done.
+
+In the window, from launch, three runs each (#14 is the build before this change):
+
+| | #14 | Now |
+|---|---|---|
+| Launch to engine 0 ready | 2.4, 2.5, 2.9 s | 2.2, 2.3, 2.4 s |
+| Open the build | 0.8, 0.8, 0.9 s | 0.9, 1.0, 1.6 s |
+| Power on to the first nodes in the list | 4.2, 4.4, 5.3 s | 0.3, 0.5, 0.7 s |
+| Power on to the full list | 4.2, 4.4, 5.3 s | 4.0, 4.0, 5.1 s |
+| New skill group (Power off) to the gem ranking | 3.6, 3.8, 4.0 s | 1.1, 1.3, 1.9 s |
+
+- The full list takes as long as before: it is done when the other engines are up, and they come up 3 to 5 s
+  after the click on this PC while engine 0 calculates beside them.
+- Engine 0 starts before the window is made, which brings it about 0.2 s earlier.
+- Memory: engine 0 with the build open, 0.45 GB (working set). All 8 engines after a node power run,
+  3.4 GB.
 
 ### A PC with more cores
 
@@ -336,8 +383,91 @@ What decides the speed, each measured:
   processes, 0.62 s. Engines in one process compete for that process's memory bookkeeping.
 - **Garbage collection while idle.** One whole-tree run produces about 560 MB of garbage. The pool tells
   the engines to collect it after a run, while nobody waits, so the collector doesn't step in during the next.
+  (Memory: during a run the engine also collects whenever its heap grew by 128 MB; see "Memory per engine".)
 - **It doesn't scale to 8 times.** With all 8 cores busy each engine runs at about 60% of its solo speed:
   PoB's calculation is limited by memory and cache, which the cores share.
+
+### Memory per engine
+
+`pob-engine mem <build.xml> [--engines N]` starts N engines (default 1), loads the build, runs node power
+twice and prints, for engine 0 (and the total over all engines), the memory after each step. It is the same
+on every system; only the name of the number differs, because each system counts memory its own way:
+
+| Column | Linux | Windows | macOS |
+|---|---|---|---|
+| private | `Private_Dirty` (`/proc/self/smaps_rollup`) | `PrivateUsage` (`GetProcessMemoryInfo`) | `phys_footprint` (`proc_pid_rusage`) |
+| resident | `Rss` | working set | resident size |
+| pss | `Pss`: resident with each shared page split between the processes that map it | | |
+
+"Private" is memory only that process holds: it is what the PC gets back when the engine stops, and the number to add up over engines.
+"Resident" also counts the shared libraries, which several processes map once, so it is what Task Manager's
+Working set shows and it is higher. "Lua heap" is `collectgarbage("count")` inside the engine. The Windows and macOS
+readers are written the same way but have only been run on Linux so far.
+
+Linux, i9-14900HX, release build, `witch61.xml`, 2026-12-10, MB for engine 0. The run is the whole tree in one
+engine (`--engines 1`), where one engine has all the garbage; with 8 engines each has an eighth.
+The collection is the one the pool asks for after every run (`idle_gc`):
+
+| Point | Lua heap | Private, before | Private, after | Resident, after |
+|---|---|---|---|---|
+| Started, no build | 305 / 192 | 341 | 248 | 252 |
+| Build loaded | 339 / 226 | 372 | 253 | 257 |
+| Node power run, 1 engine | 667 / 308 | 728 | 389 | 392 |
+| ...and the collection | 156 / 155 | 725 | 387 | 390 |
+| Second run and collection | 156 / 156 | 754 | 388 | 391 |
+| With 8 engines, after a run and the collection, one engine | 155 / 154 | 440 | 290 | 293 |
+| With 8 engines, all together | 1235 / 1232 | 3537 | 2186 | 2216 |
+
+(Lua heap: before / after. Before is the state of PR #14.) So the Lua data is 155 MB and always was; the rest
+was other things:
+
+- **The collector let garbage pile up, and the process kept it.** An engine returns nothing to the system
+  after it has used it. Booting PoB made 150 MB of garbage on top of 150 MB of live data, because
+  `Launch.lua` asks the collector to wait until the heap is four times what is alive. And a node power run
+  makes about 560 MB of garbage which LuaJIT's collector does not catch up with while compiled code runs: the heap
+  reached 670 MB whatever pause and step settings were tried (they only work on code the interpreter runs).
+  This was most of the difference between the Lua heap (156 MB after collecting) and the process (330 to
+  750 MB). The fix is in Lua: the boot collects more often (`Boot.lua`, `BOOT_GC_PAUSE`), and node power
+  collects every time the heap has grown by 128 MB, between two nodes (`NodePower.lua`). The numbers are
+  unchanged (the same nodes and powers as before for the combined view, Life and FullDPS, with 1 and 8
+  engines). Starting 8 engines takes the same time. One whole-tree run in one engine takes 0.4 s longer
+  (3.2 s to 3.6 s) for its four collections; 8 engines take the same time as before (0.55 s median).
+- **Freed memory the allocator keeps.** After the heap shrinks again the process stays as big as its peak:
+  LuaJIT's own allocator only gives back whole mappings. Linux's own `malloc` with `malloc_trim` after
+  each collection did give it back (290 to 215 MB per engine after a run) but made node power 20% slower
+  (0.69 s against 0.57 s with 8 engines), so it is not used. What is left after this change is this: the
+  engine peaks at about 130 MB over its live data and keeps that.
+- **The shared libraries of the window's program.** In the window an engine is the window's own program started
+  again, so it maps WebKitGTK, GTK and the graphics driver too. Measured with the same engine, run by the window
+  program instead of `pob-engine`: 70 MB more resident (54 MB of it shared libraries, the same pages in all
+  engines) and 16 MB more private (relocations of those libraries). On this PC the biggest of them in `smaps` are
+  the NVIDIA driver's `libnvidia-gpucomp` (22 MB) and `libwebkit2gtk` (10 MB). Over 8 engines that is about 130 MB of real
+  memory and 560 MB of what a task manager lists. A small worker program next to the window would take it away;
+  that means shipping a second program, so it is not done yet.
+- **Machine code and things PoB loads but the engine doesn't use**: not a cause. LuaJIT's machine code is
+  under 10 MB (the one `r-xp` mapping that isn't a library). The other big mappings are all the Lua heap.
+- **Windows' 0.13 GB per engine** in "Measured" above was measured before LuaJIT was built in, and it is not
+  written down which number it was (probably Task Manager). It cannot be compared with these; the Windows
+  run below replaces it.
+
+Measured on Windows 11, `pob-engine.exe mem ..\spec\System\fixtures\Engine\witch61.xml`, release build with the
+built-in LuaJIT. "Private" is `PrivateUsage` (`K32GetProcessMemoryInfo`), "resident" is the working set. Both match
+what `Get-Process` shows for the engine processes (`PrivateMemorySize64`, `WorkingSet64`) during the run: 255 to
+283 MB each with 8 engines, 383 and 386 MB with one. In MB, engine 0 (and the sum of all engines):
+
+| after | Lua heap | private | resident |
+| --- | --- | --- | --- |
+| start, no build loaded | 206 (1575) | 244 (1962) | 247 (1988) |
+| the build loaded | 174 (1569) | 259 (2032) | 263 (2057) |
+| a node power run | 251 (1974) | 278 (2195) | 281 (2221) |
+| and the collection | 154 (1230) | 276 (2173) | 279 (2200) |
+| a second run and collection | 154 (1230) | 276 (2174) | 279 (2201) |
+
+With `--engines 1` (one engine, the whole-tree run): private 248, 251, 385, 382, 383 MB for the same five rows;
+resident 251, 254, 388, 385, 386 MB.
+
+Private memory does not go down after the collection on Windows (276 MB, Lua heap 154 MB): the heap is freed
+inside LuaJIT but the process keeps the pages. Eight engines cost about 2.2 GB private.
 
 ## How it works
 
@@ -347,7 +477,7 @@ Lua side (`src/Ext/Engine/`, runs inside each engine):
   tells PoB the real size of each image, which PoB's layout of the tree's connections depends on.
 - `Engine.lua` answers JSON requests: `load` a build's XML, `summary`, `save`, `power.plan`, `power.run`,
   `power.stats`, `tree`, the tree edits and `tree.preview`, `sheet` and its edits (`skills.main`,
-  `config.set`, the gem edits), `undo` and `redo`, the `gems.` requests, the `gameart.` requests, `gc`. The
+  `config.set`, the gem edits), `undo` and `redo`, the `gems.` requests, the `gameart.` requests, `gc`, `mem`. The
   list is at the top of the file.
 - `Tree.lua` gives the passive tree as plain data, with the artwork PoB draws each part with and where, and
   makes the edits, with upstream's `PassiveSpec` doing the allocating, so the rules are PoB's. It also works
@@ -380,7 +510,11 @@ Rust side (`app/engine/`):
 - `pool.rs` starts the engines, sends requests, and runs node power: one engine makes the plan, every engine
   works on its slice at the same time, the answers are merged. It can start with engine 0 only
   (`PoolConfig::lazy`): `start_extra_engines` starts the rest and brings them to the current build,
-  `stop_extra_engines` stops them again. It remembers the build as loaded and the edits made since for that. `edit` sends an edit to every engine and
+  `stop_extra_engines` stops them again. It remembers the build as loaded and the edits made since for that.
+  `pool/joining.rs` does the same without waiting: `begin_extra_engines` starts them, each joins when it is
+  ready (`adopt_started_engines`, or `PoolConfig::on_engine_ready` to hear of it), and
+  `node_power_as_engines_join` and `gem_power_as_engines_join` hand out slices to whichever engine is free,
+  the ones that join on the way included. `edit` sends an edit to every engine and
   checks that they still agree; when they don't, the error names the engines, the first place the answers
   differ and both values.
 - `worker.rs` is the engine process. The pool starts its own program again with `engine-worker` as the first

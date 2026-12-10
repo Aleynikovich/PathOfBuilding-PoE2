@@ -40,6 +40,16 @@ fn boot(args: &[String]) -> Result<Engine> {
     Engine::boot()
 }
 
+/// The request that asks the process itself, not PoB, how much memory it uses (see [`crate::memory`]).
+pub(crate) const MEMORY_REQUEST: &str = "{\"cmd\":\"proc.mem\"";
+
+/// This process's memory as the system counts it, with the Lua heap from `Engine.lua`'s `mem`.
+fn memory_answer(engine: &Engine) -> Result<String> {
+    let heap: serde_json::Value = serde_json::from_str(&engine.handle("{\"cmd\":\"mem\"}")?).map_err(|e| Error::new(e.to_string()))?;
+    let memory = crate::memory::current().ok_or_else(|| Error::new("this system doesn't say how much memory a process uses"))?;
+    Ok(json!({ "ok": true, "pid": std::process::id(), "heapMB": heap["heapMB"], "memory": memory, "privateName": crate::memory::PRIVATE_NAME }).to_string())
+}
+
 fn serve(args: &[String]) -> i32 {
     let mut output = std::io::stdout().lock();
     let mut say = |line: &str| output.write_all(line.as_bytes()).and_then(|_| output.write_all(b"\n")).and_then(|_| output.flush()).is_ok();
@@ -58,7 +68,8 @@ fn serve(args: &[String]) -> i32 {
         if request.trim().is_empty() {
             continue;
         }
-        let answer = engine.handle(&request).unwrap_or_else(|error| json!({ "ok": false, "error": error.to_string() }).to_string());
+        let answer = if request.starts_with(MEMORY_REQUEST) { memory_answer(&engine) } else { engine.handle(&request) };
+        let answer = answer.unwrap_or_else(|error| json!({ "ok": false, "error": error.to_string() }).to_string());
         if !say(&answer) {
             break;
         }

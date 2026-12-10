@@ -1,7 +1,7 @@
 import { open as pickFile, save as pickSavePath } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GameArtProvider } from "./gameart";
-import { api, errorText, type Attribute, type BuildList as Builds, type Edited, type EditOp, type EngineStatus, type GemSocket, type NodePreview, type Opened, type Power, type PowerStat, type Sheet, type Summary, type TreeState } from "./api";
+import { api, errorText, type Attribute, type BuildList as Builds, type Edited, type EditOp, type EngineStatus, type GemSocket, type NodePreview, type Opened, type Power, type PowerPart, type PowerStat, type Sheet, type Summary, type TreeState } from "./api";
 import { BuildList } from "./panels/BuildList";
 import { CalcsView } from "./panels/CalcsView";
 import { ConfigView } from "./panels/ConfigView";
@@ -347,7 +347,17 @@ export function App() {
     const mine = ++ticket.current;
     setPowerBusy(true);
     setPowerError(null);
-    api.nodePower(prefs.stat, prefs.maxDepth, mine).then((result) => {
+    const { stat, maxDepth } = prefs;
+    const onPart = (part: PowerPart) => {
+      if (mine !== ticket.current) return;
+      setPower((shown) => {
+        // A part that comes after the whole answer has nothing new
+        if (shown?.ticket === mine && !shown.partial) return shown;
+        const nodes = shown?.ticket === mine ? shown.nodes.concat(part.nodes) : part.nodes;
+        return { ticket: mine, stat, maxDepth, nodes, powerMax: part.powerMax, ms: part.ms, engines: part.engines, partial: { done: part.done, slices: part.slices } };
+      });
+    };
+    api.nodePower(stat, maxDepth, mine, onPart).then((result) => {
       // An answer that a newer request has overtaken is dropped
       if (mine !== ticket.current) return;
       if (result) setPower(result);
@@ -567,7 +577,7 @@ export function App() {
       )}
       {/* Not while another build loads: a pop-out's Skills pane still shows the old one */}
       {picker && build && summary && sheet && !loading && (
-        <GemPicker key={picker.id} socket={picker.socket} win={picker.win} skills={sheet.skills} summary={summary} busy={changing} startingEngines={status.growing} revision={revision} buildKey={build.key} onChange={change} onClose={closePicker} />
+        <GemPicker key={picker.id} socket={picker.socket} win={picker.win} skills={sheet.skills} summary={summary} busy={changing} revision={revision} buildKey={build.key} onChange={change} onClose={closePicker} />
       )}
       {notice && (
         <div className="notice" role="alert">

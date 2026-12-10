@@ -1,7 +1,7 @@
 // What the window asks of the Rust side (app/src-tauri/src/main.rs), and the shapes that come back.
 // The tree shapes are the engine's own: src/Ext/Engine/Tree.lua.
 
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export interface EngineStatus {
@@ -10,7 +10,8 @@ export interface EngineStatus {
   engines: number;
   /** The engines that run for node power and gem power. */
   capacity: number;
-  /** The other engines are starting because node power or gem power asked for them. */
+  /** Some of the other engines are starting because node power or gem power asked for them. Neither waits: the
+   *  engines join the work as they come up, and `engines` counts up. */
   growing: boolean;
   pinned: boolean;
   bootMs: number;
@@ -321,6 +322,20 @@ export interface Power {
   powerMax: { singleStat: number; offence: number; offencePerPoint: number; defence: number; defencePerPoint: number };
   ms: number;
   engines: number;
+  /** Set while only some of the nodes are worked out: how many slices of the tree came back, of how many. */
+  partial?: { done: number; slices: number };
+}
+
+/** The nodes of one more slice of the tree, while the engines for node power start and the list fills in. */
+export interface PowerPart {
+  ticket: number;
+  nodes: PowerRow[];
+  /** The largest values over every node so far. */
+  powerMax: Power["powerMax"];
+  done: number;
+  slices: number;
+  engines: number;
+  ms: number;
 }
 
 /** Spirit gems are the active gems cut from Uncut Spirit Gems, and persistent buffs from elsewhere. */
@@ -616,8 +631,13 @@ export const api = {
   editTree: (op: EditOp, id?: number, attribute?: Attribute) => invoke<Edited>("edit_tree", { op, id: id ?? null, attribute: attribute ?? null }),
   /** What allocating (or deallocating) a node would change; changes nothing. */
   previewNode: (id: number) => invoke<NodePreview>("preview_node", { id }),
-  /** Null when a newer request overtook this one while it waited for the engines. */
-  nodePower: (stat: string | null, maxDepth: number | null, ticket: number) => invoke<Power | null>("node_power", { stat, maxDepth, ticket }),
+  /** Null when a newer request overtook this one while it waited for the engines. While the engines for node power
+   *  start, `onPart` gets the nodes slice by slice as they are worked out; the answer then holds all of them. */
+  nodePower: (stat: string | null, maxDepth: number | null, ticket: number, onPart: (part: PowerPart) => void) => {
+    const parts = new Channel<PowerPart>();
+    parts.onmessage = onPart;
+    return invoke<Power | null>("node_power", { stat, maxDepth, ticket, onPart: parts });
+  },
   setMainSkill: (index: number) => invoke<Edited>("set_main_skill", { index }),
   /** `value`: true or false for a check, a number or "" (empty) for a number, the 1-based choice for a list. */
   setConfig: (name: string, value: boolean | number | "") => invoke<Edited>("set_config", { var: name, value }),
