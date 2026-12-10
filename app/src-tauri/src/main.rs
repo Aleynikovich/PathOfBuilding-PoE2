@@ -14,7 +14,7 @@ mod popout;
 mod session;
 
 use pob_engine::GemOptions;
-use session::{Edited, GemRanking, Opened, Power, Shared, Status};
+use session::{Edited, GemRanking, Opened, Power, PowerPart, Shared, Status};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::webview::PageLoadEvent;
@@ -85,9 +85,10 @@ async fn edit_tree(shared: State<'_, Arc<Shared>>, op: String, id: Option<u64>, 
     blocking(&shared, move |shared| shared.edit(&op, id, attribute)).await
 }
 
+/// `on_part` hears of the nodes worked out so far while the engines for node power are starting.
 #[tauri::command]
-async fn node_power(shared: State<'_, Arc<Shared>>, stat: Option<String>, max_depth: Option<u32>, ticket: u64) -> Result<Option<Power>, String> {
-    blocking(&shared, move |shared| shared.node_power(stat, max_depth, ticket)).await
+async fn node_power(shared: State<'_, Arc<Shared>>, stat: Option<String>, max_depth: Option<u32>, ticket: u64, on_part: tauri::ipc::Channel<PowerPart>) -> Result<Option<Power>, String> {
+    blocking(&shared, move |shared| shared.node_power(stat, max_depth, ticket, |part| drop(on_part.send(part)))).await
 }
 
 /// What allocating (or deallocating) a node would change, without doing it.
@@ -181,6 +182,10 @@ fn main() {
     pob_engine::run_worker_if_requested();
 
     let shared = Arc::new(Shared::new());
+    // PoB takes a few seconds to load in the first engine: start it before anything else, and open the window
+    // meanwhile. The window hears when it is up (on_status below), or asks if it was up before the window listened
+    let starter = shared.clone();
+    std::thread::Builder::new().name("start-engines".to_string()).spawn(move || starter.start_engines()).expect("a thread to start the engines");
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(shared.clone())
@@ -205,21 +210,15 @@ fn main() {
                 })
                 .build()?;
 
-            // PoB takes a few seconds to load in the first engine; the window opens meanwhile. The other
-            // engines start later, when node power or gem power need them, and the window hears of that too
+            // Engine 0 is starting since the program started. The other engines start later, when node power or
+            // gem power need them, and the window hears of that too
             let handle = app.handle().clone();
-            {
-                let handle = handle.clone();
-                shared.on_status(move |status| {
-                    let _ = handle.emit(STATUS_EVENT, status);
-                });
-            }
+            shared.on_status(move |status| {
+                let _ = handle.emit(STATUS_EVENT, status);
+            });
             let stopper = shared.clone();
             std::thread::Builder::new().name("stop-idle-engines".to_string()).spawn(move || stopper.stop_idle_engines())?;
-            std::thread::Builder::new().name("start-engines".to_string()).spawn(move || {
-                let status = shared.start_engines();
-                let _ = handle.emit(STATUS_EVENT, status);
-            })?;
+            std::thread::Builder::new().name("adopt-started-engines".to_string()).spawn(move || shared.adopt_started_engines())?;
             Ok(())
         })
         .on_window_event(|window, event| match event {
