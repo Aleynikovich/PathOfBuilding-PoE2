@@ -51,7 +51,7 @@ fn build_unix(src: &Path, target: &str) {
     } else if target.contains("apple") && env::var_os("MACOSX_DEPLOYMENT_TARGET").is_none() {
         make.env("MACOSX_DEPLOYMENT_TARGET", if target.starts_with("aarch64") { "11.0" } else { "10.14" });
     }
-    run(&mut make);
+    run(&mut make, &src.join("libluajit.a"));
 }
 
 fn build_msvc(src: &Path, target: &str) {
@@ -61,12 +61,28 @@ fn build_msvc(src: &Path, target: &str) {
     for (key, value) in cl.get_envs() {
         bat.env(key, value);
     }
-    run(&mut bat);
+    // With this set, cmd won't run the minilua that msvcbuild.bat has just built, and the batch file still exits with 0
+    bat.env_remove("NoDefaultCurrentDirectoryInExePath");
+    run(&mut bat, &src.join("lua51.lib"));
 }
 
-fn run(command: &mut Command) {
-    let status = command.status().unwrap_or_else(|e| panic!("can't run {command:?}: {e}"));
-    assert!(status.success(), "{command:?} failed: {status}");
+/// Runs the command and stops the build, showing the command's output, if it fails or doesn't leave the library
+/// behind (msvcbuild.bat prints "Build FAILED" and still exits with 0).
+fn run(command: &mut Command, library: &Path) {
+    let output = command.output().unwrap_or_else(|e| panic!("can't run {command:?}: {e}"));
+    if output.status.success() && library.exists() {
+        print!("{}", String::from_utf8_lossy(&output.stdout));
+        eprint!("{}", String::from_utf8_lossy(&output.stderr));
+        return;
+    }
+    panic!(
+        "building LuaJIT failed: {command:?} ended with {} and {} was {}.\n--- stdout ---\n{}\n--- stderr ---\n{}",
+        output.status,
+        library.display(),
+        if library.exists() { "built" } else { "not built" },
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 fn copy_dir(from: &Path, to: &Path) {
