@@ -1,4 +1,4 @@
-//! Builds LuaJIT 2.1 (vendor/luajit, the commit PoB's own lua51.dll is built from) and the `lua-utf8` module
+//! Builds LuaJIT 2.1 (vendor/luajit-2.1, the commit PoB's own lua51.dll is built from) and the `lua-utf8` module
 //! (vendor/luautf8) and links both into the program, so the engines need no LuaJIT or luautf8 on the PC.
 //!
 //! LuaJIT is built the way the `luajit-src` crate does it: `make` on Linux and macOS, `msvcbuild.bat` with
@@ -18,7 +18,7 @@ fn main() {
     if build.exists() {
         fs::remove_dir_all(&build).expect("can't clean the LuaJIT build folder");
     }
-    copy_dir(Path::new("vendor/luajit"), &build);
+    copy_dir(Path::new("vendor/luajit-2.1"), &build);
     let src = build.join("src");
 
     let library = if target.contains("msvc") {

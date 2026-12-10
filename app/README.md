@@ -281,10 +281,10 @@ Lua side (`src/Ext/Engine/`, runs inside each engine):
 
 Rust side (`app/engine/`):
 
-- `lua.rs` calls LuaJIT 2.1, which `build.rs` compiles from the source in `vendor/luajit/` (commit `2460b3ff`,
+- `lua.rs` calls LuaJIT 2.1, which `build.rs` compiles from the source in `vendor/luajit-2.1/` (commit `2460b3ff`,
   the one PoB's own `lua51.dll` is built from) and links into the program statically, together with starwing/luautf8 (`vendor/luautf8/`, MIT), which each engine registers
   as `lua-utf8` in `package.preload`. No `lua51.dll`, `lua-utf8.dll` or system LuaJIT is loaded. To move
-  to a newer LuaJIT, replace `vendor/luajit/` (`src/`, `dynasm/`, `COPYRIGHT`) and put the commit's timestamp
+  to a newer LuaJIT, replace `vendor/luajit-2.1/` (`src/`, `dynasm/`, `COPYRIGHT`) and put the commit's timestamp
   in `.relver`. LuaJIT after 2460b3ff skips only a `#!` first line, which breaks PoB's `#@` first lines.
 - `pool.rs` starts the engines, sends requests, and runs node power: one engine makes the plan, every engine
   works on its slice at the same time, the answers are merged. `edit` sends an edit to every engine and

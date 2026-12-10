@@ -85,7 +85,7 @@ def crates() -> list[str]:
     # normal-dependency walk above doesn't reach: LuaJIT and luautf8, both vendored in app/engine/vendor/
     vendor = APP / "engine" / "vendor"
     native = [
-        entry("LuaJIT", "2.1 at commit 2460b3ff (vendored)", "MIT", "https://luajit.org", vendor / "luajit"),
+        entry("LuaJIT", "2.1 at commit 2460b3ff (vendored)", "MIT", "https://luajit.org", vendor / "luajit-2.1"),
         entry("luautf8", "vendored from starwing/luautf8", "MIT", "https://github.com/starwing/luautf8", vendor / "luautf8"),
     ]
     shipped = sorted((packages[i] for i in seen if packages[i]["source"] is not None), key=lambda p: (p["name"], p["version"]))
