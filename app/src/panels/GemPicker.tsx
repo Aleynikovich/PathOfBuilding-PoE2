@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { api, errorText, uiArtPath, type Edited, type GemInfo, type GemLevel, type GemMeasure, type GemRankOptions, type GemSocket, type SkillGroup, type Summary } from "../api";
-import { GameImg, useGameArt } from "../gameart";
+import { GameImg, holdPictures, UI_PICTURES, useGameArt } from "../gameart";
 import { useCatalog } from "./gempicker/catalog";
 import { GemList } from "./gempicker/GemList";
 import { GemTip, type Anchor, type Line, type TipWords } from "./gempicker/GemTip";
@@ -77,6 +77,11 @@ const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([di
  */
 export function GemPicker({ socket, win, skills, summary, busy, revision, onChange, onClose, buildKey }: GemPickerProps) {
   const art = useGameArt();
+  // The pictures a cell only needs once the pointer is over it, or the gem is the one in the socket: loaded now, so
+  // that they don't pop in the first time they are drawn
+  useEffect(() => {
+    holdPictures([UI_PICTURES["gc-square-glow"], UI_PICTURES["gc-square-search"], UI_PICTURES["gc-selected"], UI_PICTURES["gc-tab-glow"]].map((name) => art.ui(name)));
+  }, [art]);
   const { catalog, error: catalogError } = useCatalog(String(buildKey));
   const info = useMemo(() => socketInfo(skills, socket.group, socket.slot), [skills, socket.group, socket.slot]);
   const byId = useMemo(() => new Map((catalog?.gems ?? []).map((gem) => [gem.id, gem])), [catalog]);
