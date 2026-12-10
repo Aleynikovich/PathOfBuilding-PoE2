@@ -249,15 +249,18 @@
 .gc-gem.is-usable { border-image: var(--ui-gc-frame) 8 16 16 8 / 4px 8px 8px 4px / 0 4px 4px 0 stretch; }
 .gc-gem-icon {
   --top: none;
+  /* The three squares (frame, glow, search glow) are 128 px pictures whose artwork is centred on 60,60, not 64,64
+     (frame 74x74 at 23,23; glows 8..112 and 11..109). Shifted by 4 picture px = 4 * 107 / 128 on screen. */
+  --gc-pic-at: calc(50% + 4px * 107 / 128) calc(50% + 4px * 107 / 128);
   position: relative;
   display: grid;
   place-items: center;
   width: 62px;
   height: 62px;
-  background: var(--ui-gc-square) 50% 50% / 107px 107px no-repeat, #000;
+  background: var(--ui-gc-square) var(--gc-pic-at) / 107px 107px no-repeat, #000;
 }
 .gc-gem-icon img { width: 52px; height: 52px; }
-.gc-gem-icon::after { content: ""; position: absolute; inset: 0; background: var(--top) 50% 50% / 107px 107px no-repeat; pointer-events: none; }
+.gc-gem-icon::after { content: ""; position: absolute; inset: 0; background: var(--top) var(--gc-pic-at) / 107px 107px no-repeat; pointer-events: none; }
 /* A gem without a picture: its initials in the square */
 .gc-gem-ab { color: #cfc8b6; font: 17px/1 var(--title); letter-spacing: .04em; }
 .gc-gem-name {
