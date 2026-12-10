@@ -88,10 +88,10 @@ What it does today:
   text, ending with what the build would gain or lose without the item ("Without it" and "With it"). Items are
   put in from the Stash: while an item from it is held, the slots it can go in are lit.
 - **Stash**: the build's items, PoB's uniques, PoB's rare templates and the items shared between builds, as tabs
-  of the game's stash. The build's items and the shared ones are in a grid of inventory cells, each at its size;
-  the uniques and templates are rows, of which only those in sight are drawn. The tabs have PoB's own filters,
-  search and sorting (the uniques also by what a stat of the build would be with each, worked out across the
-  engines), and the build's tab has PoB's loadout filter, Sort, Del Unused and Del All. Pointing at an item shows
+  of the game's stash. Every tab is a list with a row per item: its picture, its name in its rarity's colour, its
+  base and the slot it goes in. A narrow pane leaves out the slot, then the base. Only the rows in sight are drawn,
+  so a list has no limit. The tabs have PoB's own filters, search and sorting (the uniques also by what a stat
+  of the build would be with each, worked out across the engines), and the build's tab has PoB's loadout filter, Sort, Del Unused and Del All. Pointing at an item shows
   PoB's tooltip with what equipping it would change in each slot it fits, asked for once the pointer stays on
   it. To equip an item: click it to pick it up and click a lit slot of the Gear pane, drag it onto one, or
   Ctrl+click it as in PoB (Ctrl+Shift+click: the second ring slot). A picked-up item can also be added to the
