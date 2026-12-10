@@ -112,8 +112,8 @@ For the game's pictures the game has to be installed on the same PC (see above);
 when it is the Steam version in a Steam library.
 
 The first run compiles for a few minutes. The program has to stay inside this checkout: it finds PoB's `src/`
-and `runtime/` by walking up from its own folder (or set `POB_ROOT`). `POB_ENGINES=4` starts four engines
-instead of one per core.
+and `runtime/` by walking up from its own folder (or set `POB_ROOT`). `POB_ENGINES=4` sets the number of engines
+node power and gem power use (see "Engines on demand" below).
 
 The window keeps its own data in `%LOCALAPPDATA%\io.github.aleynikovich.pathofslop`: the saved arrangement and
 preferences (in the web view's storage) and the cache of the game's pictures (`gameart\`). Builds stay where
@@ -122,7 +122,7 @@ PoB keeps them.
 ### How it is built
 
 - `src-tauri/` (Rust) is the program. `main.rs` holds the commands the window can send; `session.rs` owns the
-  engine pool and the open build, and lets one request at the engines at a time (a node preview goes to
+  engine pool and the open build, starts and stops the other engines (`idle.rs` is the timer) and lets one request at the engines at a time (a node preview goes to
   one engine and changes nothing); `builds.rs` finds builds,
   unpacks build codes and writes build files; `art.rs` reads the tree's artwork from `src/TreeData/` and
   unpacks it; `gameart.rs` serves the game's pictures and fonts (see below); `popout.rs` makes the pop-out
@@ -167,8 +167,8 @@ PoB keeps them.
   `skills.main`, `config.set`. `src/Ext/Engine/Gems.lua`: `gems.catalog`, `gems.candidates`, `gems.run`,
   `gems.tooltip` and the gem edits `skills.setGem`, `skills.gem` and `skills.removeGem`. `undo` and `redo` go
   through one journal of the edits to the tree, the gems and the configuration
-  (`src/Ext/Engine/Journal.lua`). And `save`. A change goes to every engine, so they keep holding the same
-  build and nothing is loaded again; after each change the window takes the summary, the tree state and the
+  (`src/Ext/Engine/Journal.lua`). And `save`. A change goes to every engine that runs, so they keep holding the
+  same build and nothing is loaded again; after each change the window takes the summary, the tree state and the
   sheet again. The list at the top of `src/Ext/Engine/Engine.lua` is the reference.
 - The look follows the game's own screens: its frames, fonts and pictures where there is a game to read them
   from, and near-black neutral surfaces, hairlines and dense text elsewhere. The colour comes from the game:
@@ -184,6 +184,27 @@ per-point values.
 The calculation code is not rewritten. It stays upstream's Lua, so every upstream fix and new game mechanic
 arrives with the nightly sync. The speed comes from running several copies of PoB side by side, each taking
 a share of the passive tree. The results are the same numbers PoB itself produces; tests check that.
+
+## Engines on demand
+
+Every engine is a whole copy of PoB, so engines cost memory: about 0.15 GB of Lua memory each on the PCs below,
+and the process around it is bigger (issue #7 looks into that). The window keeps that low while you aren't asking for node power or gem power:
+
+- One engine, engine 0, runs from the start. It serves the build, its stats, the calcs, the tree and every
+  tooltip.
+- Node power and gem power start the other engines when they are asked for. The number is one per physical
+  core, at most 8; `POB_ENGINES` sets it (1 keeps one engine and never starts others). The new engines get
+  the build as it is at that moment: each loads the build as it was opened and repeats every edit made since,
+  in order, so it holds the same build with the same undo history as engine 0, unsaved changes included.
+  (Loading a saved copy instead would not do: PoB breaks ties between equally short paths to a node by the
+  order the nodes were allocated in, so engines with another history can disagree.) The first run after
+  they stopped waits for this, 2.4 s for 8 engines plus the edits to repeat, and the window says so: the
+  engine count in the top bar reads "Starting engines...", and the node power list and the gem picker say
+  the engines are starting instead of "Calculating".
+- The other engines stop after 5 minutes without node power or gem power, and the memory comes back. Each
+  run starts the 5 minutes again. The timer is a thread asleep until the deadline (`idle.rs`), not a poll, so
+  it uses no CPU.
+- While the other engines run, a change goes to all of them, as before.
 
 ## Using it
 
@@ -233,9 +254,31 @@ median of repeated runs in a pool that is already running.
 | 8, one per core (the default) | 0.62 s | 1.73 s | 1.0 GB |
 | 16, one per thread | 0.55 s | 1.50 s | 2.0 GB |
 
-- Starting 8 engines takes 2.4 s, once. Loading a build into all of them takes 0.3 s.
+- Starting 8 engines takes 2.4 s. Loading a build into all of them takes 0.3 s.
 - The first run after starting is slower (0.7 s instead of 0.6 s) while LuaJIT warms up.
 - Every row gave exactly the same numbers as one engine.
+
+### A PC with more cores
+
+Intel Core i9-14900HX (24 cores: 8 with two threads and 16 with one, 32 threads), 32 GB, Linux, LuaJIT built
+into the program, 2026-12-10. The same build, `pob-engine bench ... --engines 1,4,8,12,16,24 --runs 5`, the
+offence/defence view. The engines aren't pinned (pinning works on Windows only so far). A laptop, so the two
+batches of runs differ by up to 25%. Medians of 5 runs, the two batches side by side:
+
+| Engines | Median | Speedup | Memory (Lua heap, after collecting) |
+|---|---|---|---|
+| 1 | 2.72 s, 2.80 s | 1.0x | 157 MB |
+| 4 | 0.75 s, 0.71 s | 3.7x | 0.6 GB |
+| 8 (the default) | 0.47 s, 0.52 s | 5.6x | 1.2 GB |
+| 12 | 0.46 s, 0.59 s | 5.3x | 1.8 GB |
+| 16 | 0.42 s, 0.56 s | 5.7x | 2.5 GB |
+| 24, one per core | 0.38 s, 0.44 s | 6.8x | 3.7 GB |
+
+Going from 8 to 24 engines is 3 times the engines and memory for about 20% less time. So the default is one
+engine per physical core, at most 8 (`DEFAULT_ENGINES_MAX` in `cores.rs`); `POB_ENGINES` or
+`pob-engine --engines` asks for more. The two PCs agree: past 8 engines each one adds little, because the
+calculation waits on memory and cache. `cores.rs` also counts the physical cores on Linux now (24 here, from
+`/sys/devices/system/cpu`; it guessed 16 before).
 
 What decides the speed, each measured:
 
@@ -287,12 +330,15 @@ Rust side (`app/engine/`):
   engines run a newer LuaJIT build than PoB's own `lua51.dll`, which the Lua specs and `cargo test` cover.
   Newer LuaJIT skips only a `#!` first line of a file, so `Boot.lua` blanks PoB's `#@` first lines when it loads them.
 - `pool.rs` starts the engines, sends requests, and runs node power: one engine makes the plan, every engine
-  works on its slice at the same time, the answers are merged. `edit` sends an edit to every engine and
+  works on its slice at the same time, the answers are merged. It can start with engine 0 only
+  (`PoolConfig::lazy`): `start_extra_engines` starts the rest and brings them to the current build,
+  `stop_extra_engines` stops them again. It remembers the build as loaded and the edits made since for that. `edit` sends an edit to every engine and
   checks that they still agree; when they don't, the error names the engines, the first place the answers
   differ and both values.
 - `worker.rs` is the engine process. The pool starts its own program again with `engine-worker` as the first
   argument, so a program that uses a pool must call `pob_engine::run_worker_if_requested()` first in `main`.
-- `cores.rs` finds the physical cores and pins threads (Windows only so far).
+- `cores.rs` finds the physical cores (Windows and Linux) and pins threads (Windows only so far), and holds the
+  default number of engines.
 - `main.rs` is the `pob-engine` command line.
 
 The game's pictures (`app/gameart/`): `install.rs` finds the game, `index.rs` reads its bundle index, `bundle.rs`
@@ -315,7 +361,8 @@ changed file is an error, never a crash.
   number promised, gem edits do what PoB's gem boxes do, and undo and redo work across tree, gems and
   configuration.
 - `cargo test --release` in `app/` (Windows; CI runs it, `.github/workflows/slop-app.yml`): three engine
-  processes give the numbers of one engine, over real pipes, also after an edit; build codes, build files and the build list; which
+  processes give the numbers of one engine, over real pipes, also after an edit; engines started later give
+  the numbers of one engine too, after edits, undo and redo, and after stopping and starting again; build codes, build files and the build list; which
   addresses may open a pop-out window, and the bookkeeping that keeps a closing pop-out from hanging the app;
   the `pob-gameart` crate (finding the install, the index, bundles, pictures, the cache) and the `gameart`
   address scheme.

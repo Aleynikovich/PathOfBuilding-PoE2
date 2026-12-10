@@ -6,7 +6,7 @@
 //!   pob-engine ask <build.xml> '<request as JSON>'...
 //! All take [--engines N] [--no-pin] [--in-process] [--pob <PoB checkout>].
 
-use pob_engine::{find_pob_root, physical_core_count, Error, GemOptions, NodePower, Pool, PoolConfig, PowerNode, PowerOptions, Result};
+use pob_engine::{find_pob_root, default_engine_count, Error, GemOptions, NodePower, Pool, PoolConfig, PowerNode, PowerOptions, Result};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -37,7 +37,7 @@ Options:
   --level <level>    gems: 'max', 'character', 'current' or a gem level (default: the build's setting)
   --measure <what>   gems: 'main' = the build's main skill, as PoB's gem list (default), 'group' = the
                      skill of the socket's group, as if it were the main one
-  --engines <n>      number of engines (default: one per physical core); bench takes a list: 1,4,8
+  --engines <n>      number of engines (default: one per physical core, at most 8); bench takes a list: 1,4,8
   --runs <n>         bench: timed runs per engine count (default 5)
   --no-pin           don't keep each engine on its own physical core
   --in-process       run the engines as threads of this program instead of child processes
@@ -165,7 +165,7 @@ fn run_power(args: &Args) -> Result<()> {
     config.pin = args.pin;
     config.in_process = args.in_process;
     config.idle_gc = false;
-    let pool = Pool::start(config)?;
+    let mut pool = Pool::start(config)?;
     let summary = pool.load_build_file(&args.build)?;
     let options = PowerOptions { stat: args.stat.clone(), max_depth: args.max_depth };
     let power = pool.node_power(&options)?;
@@ -232,7 +232,7 @@ fn run_gems(args: &Args) -> Result<()> {
     config.pin = args.pin;
     config.in_process = args.in_process;
     config.idle_gc = false;
-    let pool = Pool::start(config)?;
+    let mut pool = Pool::start(config)?;
     let summary = pool.load_build_file(&args.build)?;
     // Without a group: the main skill's, at a new socket after its gems
     let (group, slot) = match (&args.group, args.slot) {
@@ -318,7 +318,7 @@ fn run_ask(args: &Args) -> Result<()> {
     config.engines = 1;
     config.pin = false;
     config.in_process = args.in_process;
-    let pool = Pool::start(config)?;
+    let mut pool = Pool::start(config)?;
     pool.load_build_file(&args.build)?;
     for text in &args.requests {
         let request: Value = serde_json::from_str(text).map_err(|e| Error::new(format!("'{text}' isn't JSON: {e}")))?;
@@ -332,7 +332,7 @@ fn run_ask(args: &Args) -> Result<()> {
 
 fn run_bench(args: &Args) -> Result<()> {
     let root = find_pob_root(args.pob.as_deref())?;
-    let counts = if args.engines.is_empty() { vec![1, physical_core_count()] } else { args.engines.clone() };
+    let counts = if args.engines.is_empty() { vec![1, default_engine_count()] } else { args.engines.clone() };
     let options = PowerOptions { stat: args.stat.clone(), max_depth: args.max_depth };
     println!("Node power for {}, {} timed runs per row{}", args.stat.as_deref().unwrap_or("offence/defence"), args.runs, if args.pin { ", engines pinned one per core" } else { ", engines not pinned" });
     println!("Engines are {}", if args.in_process { "threads of this program" } else { "child processes" });
@@ -346,7 +346,7 @@ fn run_bench(args: &Args) -> Result<()> {
         config.pin = args.pin;
         config.in_process = args.in_process;
         config.idle_gc = false;
-        let pool = Pool::start(config)?;
+        let mut pool = Pool::start(config)?;
 
         let began = Instant::now();
         let summary = pool.load_build_file(&args.build)?;

@@ -23,6 +23,8 @@ interface Props {
   ranking: Ranking | null;
   power: Power | null;
   busy: boolean;
+  /** The other engines are starting for this run: the first one after a while takes a few seconds longer. */
+  startingEngines: boolean;
   error: string | null;
   stats: PowerStat[];
   prefs: PowerPrefs;
@@ -62,7 +64,7 @@ function Details({ entry, ranking }: { entry: RankedNode; ranking: Ranking }) {
   );
 }
 
-export function PowerPanel({ ranking, power, busy, error, stats, prefs, onPrefs, matches, focus, pointsLeft, ascendancyPointsLeft, editing, onFocus, onHover, onAllocate }: Props) {
+export function PowerPanel({ ranking, power, busy, startingEngines, error, stats, prefs, onPrefs, matches, focus, pointsLeft, ascendancyPointsLeft, editing, onFocus, onHover, onAllocate }: Props) {
   const [shown, setShown] = useState(PAGE);
   const list = useRef<HTMLOListElement>(null);
 
@@ -137,7 +139,7 @@ export function PowerPanel({ ranking, power, busy, error, stats, prefs, onPrefs,
           {error ? (
             <span className="bad">{error}</span>
           ) : busy ? (
-            <span className="working"><span className="spinner" />Calculating{power ? "" : ` on every core`}…</span>
+            <span className="working"><span className="spinner" />{startingEngines ? "Starting the engines…" : `Calculating${power ? "" : " on every core"}…`}</span>
           ) : power ? (
             <>
               {format.number(power.nodes.length)} nodes in {format.seconds(power.ms)} on {power.engines} engines · {rows.length} improve this

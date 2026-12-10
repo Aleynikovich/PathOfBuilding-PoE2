@@ -1,13 +1,17 @@
 //! The engine pool and the build it holds, shared by every command the window sends.
 
 use crate::builds;
+use crate::idle::IdleTimer;
 use pob_engine::{find_pob_root, Error, GemOptions, GemRow, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// The engines after engine 0 stop after this long without node power or gem power.
+pub const IDLE_STOP: Duration = Duration::from_secs(5 * 60);
 
 /// What the window shows while the engines start, and after.
 #[derive(Debug, Clone, Serialize)]
@@ -15,7 +19,12 @@ use std::time::Instant;
 pub struct Status {
     /// "starting", "ready" or "failed".
     pub state: &'static str,
+    /// The engines running now: 1 while no node power or gem power needs the others.
     pub engines: usize,
+    /// The engines that run for node power and gem power.
+    pub capacity: usize,
+    /// The other engines are starting, because node power or gem power asked for them.
+    pub growing: bool,
     pub pinned: bool,
     pub boot_ms: u64,
     pub error: Option<String>,
@@ -128,6 +137,10 @@ pub struct Shared {
     power_requests: AtomicU64,
     /// The same for gem rankings.
     gem_requests: AtomicU64,
+    /// When the engines after engine 0 stop, while they run.
+    idle: IdleTimer,
+    /// Tells the window the status changed.
+    notify: Mutex<Option<Box<dyn Fn(Status) + Send + Sync>>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -145,8 +158,69 @@ fn not_ready() -> Error {
 
 impl Shared {
     pub fn new() -> Shared {
-        let status = Status { state: "starting", engines: 0, pinned: false, boot_ms: 0, error: None, pob_root: None, pob_version: None };
-        Shared { status: Mutex::new(status), session: Mutex::new(None), power_requests: AtomicU64::new(0), gem_requests: AtomicU64::new(0) }
+        let status = Status { state: "starting", engines: 0, capacity: 0, growing: false, pinned: false, boot_ms: 0, error: None, pob_root: None, pob_version: None };
+        Shared { status: Mutex::new(status), session: Mutex::new(None), power_requests: AtomicU64::new(0), gem_requests: AtomicU64::new(0), idle: IdleTimer::default(), notify: Mutex::new(None) }
+    }
+
+    /// Calls `tell` with the status whenever it changes after the engines have started.
+    pub fn on_status(&self, tell: impl Fn(Status) + Send + Sync + 'static) {
+        *lock(&self.notify) = Some(Box::new(tell));
+    }
+
+    fn update_status(&self, change: impl FnOnce(&mut Status)) {
+        let status = {
+            let mut status = lock(&self.status);
+            change(&mut status);
+            status.clone()
+        };
+        if let Some(tell) = lock(&self.notify).as_ref() {
+            tell(status);
+        }
+    }
+
+    /// Brings the engines for node power and gem power up to the build engine 0 holds, starting the ones that
+    /// aren't running, and shows in the status that they are starting.
+    fn prepare_power(&self, session: &mut Session) -> Result<()> {
+        if session.pool.needs_extra_engines() {
+            
+            let starting = session.pool.len() < session.pool.capacity();
+            if starting {
+                self.update_status(|status| status.growing = true);
+            }
+            let synced = session.pool.start_extra_engines();
+            let running = session.pool.len();
+            self.update_status(|status| {
+                status.growing = false;
+                status.engines = running;
+            });
+            synced?;
+        }
+        Ok(())
+    }
+
+    /// The engines after engine 0 are only needed for a while after node power or gem power.
+    fn power_done(&self, session: &Session) {
+        if session.pool.len() > 1 {
+            self.idle.restart(IDLE_STOP);
+        }
+    }
+
+    /// Stops the engines after engine 0 once `IDLE_STOP` has passed without node power or gem power. Never
+    /// returns: run it on a thread of its own. It sleeps until the deadline, so it costs nothing while idle.
+    pub fn stop_idle_engines(&self) {
+        loop {
+            self.idle.wait_until_due();
+            let mut guard = lock(&self.session);
+            // Node power may have run while this waited for the engines
+            if !self.idle.is_due() {
+                continue;
+            }
+            self.idle.clear();
+            if let Some(session) = guard.as_mut() {
+                session.pool.stop_extra_engines();
+                self.update_status(|status| status.engines = 1);
+            }
+        }
     }
 
     pub fn status(&self) -> Status {
@@ -158,12 +232,14 @@ impl Shared {
         lock(&self.status).pob_root.as_ref().map(PathBuf::from)
     }
 
-    /// Starts one engine per physical core (`POB_ENGINES` overrides the number) and waits
-    /// until PoB has loaded in all of them. Takes a few seconds; call it off the main thread.
+    /// Starts engine 0 and waits until PoB has loaded in it. The others start when node power or gem power need
+    /// them: one per physical core, at most 8 (`POB_ENGINES` overrides the number). Takes a few seconds; call it
+    /// off the main thread.
     pub fn start_engines(&self) -> Status {
         let outcome = find_pob_root(None).and_then(|root| {
             let mut config = PoolConfig::new(&root);
             config.engines = std::env::var("POB_ENGINES").ok().and_then(|count| count.parse().ok()).unwrap_or(0);
+            config.lazy = true;
             let pool = Pool::start(config)?;
             let version = pool.request(0, &json!({ "cmd": "ping" }))?["version"].as_str().map(str::to_string);
             Ok((root, pool, version))
@@ -173,6 +249,8 @@ impl Shared {
                 let status = Status {
                     state: "ready",
                     engines: pool.len(),
+                    capacity: pool.capacity(),
+                    growing: false,
                     pinned: pool.pinned(),
                     boot_ms: pool.boot_time().as_millis() as u64,
                     error: None,
@@ -182,7 +260,7 @@ impl Shared {
                 *lock(&self.session) = Some(Session { pool, build: None });
                 status
             }
-            Err(error) => Status { state: "failed", engines: 0, pinned: false, boot_ms: 0, error: Some(error.to_string()), pob_root: None, pob_version: None },
+            Err(error) => Status { state: "failed", engines: 0, capacity: 0, growing: false, pinned: false, boot_ms: 0, error: Some(error.to_string()), pob_root: None, pob_version: None },
         };
         *lock(&self.status) = status.clone();
         status
@@ -301,16 +379,19 @@ impl Shared {
     /// `ticket` is the caller's own name for the request and comes back with the answer.
     pub fn node_power(&self, stat: Option<String>, max_depth: Option<u32>, ticket: u64) -> Result<Option<Power>> {
         let arrival = self.power_requests.fetch_add(1, Ordering::SeqCst) + 1;
-        let guard = lock(&self.session);
+        let mut guard = lock(&self.session);
         if self.power_requests.load(Ordering::SeqCst) != arrival {
             return Ok(None);
         }
-        let session = guard.as_ref().ok_or_else(not_ready)?;
+        let session = guard.as_mut().ok_or_else(not_ready)?;
         if session.build.is_none() {
             return Err(Error::new("no build is open"));
         }
         let began = Instant::now();
-        let power = session.pool.node_power(&PowerOptions { stat: stat.clone(), max_depth })?;
+        self.prepare_power(session)?;
+        let power = session.pool.node_power(&PowerOptions { stat: stat.clone(), max_depth });
+        self.power_done(session);
+        let power = power?;
         Ok(Some(Power { ticket, stat, max_depth, nodes: power.nodes.into_iter().map(PowerRow::from).collect(), power_max: power.power_max, ms: millis(began), engines: session.pool.len() }))
     }
 
@@ -348,16 +429,19 @@ impl Shared {
     /// comes back with the answer, as for node power.
     pub fn gem_power(&self, group: Value, slot: u32, options: GemOptions, ticket: u64) -> Result<Option<GemRanking>> {
         let arrival = self.gem_requests.fetch_add(1, Ordering::SeqCst) + 1;
-        let guard = lock(&self.session);
+        let mut guard = lock(&self.session);
         if self.gem_requests.load(Ordering::SeqCst) != arrival {
             return Ok(None);
         }
-        let session = guard.as_ref().ok_or_else(not_ready)?;
+        let session = guard.as_mut().ok_or_else(not_ready)?;
         if session.build.is_none() {
             return Err(Error::new("no build is open"));
         }
         let began = Instant::now();
-        let ranking = session.pool.gem_power(&group, slot, &options)?;
+        self.prepare_power(session)?;
+        let ranking = session.pool.gem_power(&group, slot, &options);
+        self.power_done(session);
+        let ranking = ranking?;
         Ok(Some(GemRanking {
             ticket,
             kind: ranking.kind,
