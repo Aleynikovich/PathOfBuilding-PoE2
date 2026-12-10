@@ -59,12 +59,48 @@ pub fn pin_current_thread(_mask: usize) -> bool {
     false
 }
 
-/// The number of physical cores, or half the logical processors when the layout is unknown.
+/// The number of physical cores on Linux, from the groups of logical processors that share one: a core with
+/// two threads is one group. 0 when the system doesn't say.
+#[cfg(target_os = "linux")]
+fn linux_core_count() -> usize {
+    let mut groups = std::collections::HashSet::new();
+    let Ok(entries) = std::fs::read_dir("/sys/devices/system/cpu") else { return 0 };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let is_cpu = name.to_str().and_then(|name| name.strip_prefix("cpu")).is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()));
+        if is_cpu {
+            if let Ok(siblings) = std::fs::read_to_string(entry.path().join("topology/thread_siblings_list")) {
+                groups.insert(siblings.trim().to_string());
+            }
+        }
+    }
+    groups.len()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn linux_core_count() -> usize {
+    0
+}
+
+/// The number of physical cores (found on Windows and Linux), or half the logical processors when the layout is unknown.
 pub fn physical_core_count() -> usize {
     let cores = physical_cores().len();
     if cores > 0 {
         return cores;
     }
+    let cores = linux_core_count();
+    if cores > 0 {
+        return cores;
+    }
     let logical = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
     (logical / 2).max(1)
+}
+
+/// The most engines the pool starts by default. Measured on an i9-14900HX (24 cores), 8 to 24 engines took
+/// 0.47 s down to 0.38 s for three times the memory; see `app/README.md`, Measured.
+pub const DEFAULT_ENGINES_MAX: usize = 8;
+
+/// How many engines to run when nobody says: one per physical core, at most [`DEFAULT_ENGINES_MAX`].
+pub fn default_engine_count() -> usize {
+    physical_core_count().min(DEFAULT_ENGINES_MAX)
 }
