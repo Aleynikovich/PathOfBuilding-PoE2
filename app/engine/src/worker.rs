@@ -36,7 +36,8 @@ fn boot(args: &[String]) -> Result<Engine> {
     if let Some(mask) = core {
         cores::pin_current_thread(mask);
     }
-    Engine::boot(pool::open_pob(&pob_root)?)
+    pool::open_pob(&pob_root)?;
+    Engine::boot()
 }
 
 fn serve(args: &[String]) -> i32 {

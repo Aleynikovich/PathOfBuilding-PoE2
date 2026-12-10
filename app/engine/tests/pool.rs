@@ -1,4 +1,4 @@
-//! Needs the PoB checkout this crate lives in, and LuaJIT (PoB's own `runtime/lua51.dll` on Windows).
+//! Needs the PoB checkout this crate lives in, (LuaJIT is built into the crate).
 
 use pob_engine::{find_pob_root, NodePower, Pool, PoolConfig, PowerOptions};
 use serde_json::json;

@@ -23,7 +23,8 @@ repository is PoB itself and is merged from upstream every night. Read this file
 | `app/gameart/` | Reads pictures, fonts and data tables from the player's Path of Exile 2 install | Rust |
 | `src/Ext/Engine/` | The requests the engines answer; the list is at the top of `Engine.lua` | Lua |
 | `src/Ext/LiveSync/` | Live character sync and build history in PoB's classic window; design in `DESIGN.md` | Lua |
-| `spec/System/TestEngine*_spec.lua`, `TestLiveSync*_spec.lua` | Specs for the two folders above | Lua, busted |
+| `src/Ext/Fixes/` | The fork's own fixes to PoB's calculations and data, one per issue (rule 2); made with the first fix | Lua |
+| `spec/System/TestEngine*_spec.lua`, `TestLiveSync*_spec.lua`, `TestSlopFix*_spec.lua` | Specs for the three folders above | Lua, busted |
 | everything else | Path of Building as upstream has it | Lua |
 
 How the window works, and what it can't do yet: `app/README.md`. The fork's features: `FORK.md`.
@@ -32,8 +33,19 @@ How the window works, and what it can't do yet: `app/README.md`. The fork's feat
 
 1. **New code goes in new files** in the folders above. Upstream files get small hooks at most (a line or two
    calling into `src/Ext/`). Don't reformat, rename or reorganise upstream code: it breaks the nightly merge.
-2. **Calculation and data bugs are fixed upstream**, not here. If your issue turns out to be one, stop and say
-   so in the pull request.
+2. **Wrong numbers are fixed here, once they're shown to be wrong.** Upstream doesn't take this fork's
+   reports, so the fork fixes calculation and data bugs itself. Before you write a fix, put the case in the
+   issue, then stop until a maintainer agrees there:
+   - the build code, and the number Path of Slop shows;
+   - the number the game shows for the same thing (tooltip, character sheet), with a screenshot or its exact
+     text. If the game shows no number for it, quote the skill or mod text and work out what it should give;
+   - where the difference comes from in the code (file and line), and why that code is wrong.
+
+   Then the fix: in `src/Ext/Fixes/` where it can be, otherwise as a few lines in the upstream file marked
+   `-- Path of Slop #<issue>`. Never edit a data file upstream generates (those that say so in their first
+   lines, and `src/Data/ModCache.lua`): patch it from `src/Ext/Fixes/` after it loads. Add a
+   `spec/System/TestSlopFix*_spec.lua` spec that fails without the fix. When a nightly merge brings upstream's
+   own fix for the same thing, take the fork's out.
 3. **Never commit files from the game** (pictures, fonts, data tables). The window reads them from the player's
    install at run time.
 4. **Don't edit `manifest.xml`.**

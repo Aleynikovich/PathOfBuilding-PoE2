@@ -40,7 +40,7 @@ jobs:
       # tsc --noEmit, then vite build: the Rust tests compile the window's dist/ into the program
       - name: Type check and bundle the window
         run: npm run build
-      # The engine tests load runtime/lua51.dll from this checkout; the game-art tests skip themselves without a game
+      # LuaJIT is built into the engine crate (needs the MSVC tools, which the runner has); the game-art tests skip themselves without a game
       - name: Rust tests
         run: cargo test --release --locked --workspace
       # Not checked yet: the code isn't rustfmt-formatted. Turn this on after one `cargo fmt` commit.

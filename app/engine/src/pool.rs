@@ -1,7 +1,7 @@
 //! A pool of PoB engines, one per thread, and the work that is split between them.
 
 use crate::cores;
-use crate::lua::{Engine, LuaLib};
+use crate::lua::Engine;
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::{mpsc, Arc};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -56,7 +56,7 @@ struct Worker {
 /// Where the engines live.
 #[derive(Clone)]
 enum Backend {
-    Threads(Arc<LuaLib>),
+    Threads,
     Processes { exe: PathBuf, pob_root: PathBuf },
 }
 
@@ -69,11 +69,11 @@ enum Link {
 impl Link {
     fn open(backend: &Backend, core: Option<usize>) -> Result<Link> {
         match backend {
-            Backend::Threads(lib) => {
+            Backend::Threads => {
                 if let Some(mask) = core {
                     cores::pin_current_thread(mask);
                 }
-                Ok(Link::Local(Engine::boot(lib.clone())?))
+                Ok(Link::Local(Engine::boot()?))
             }
             Backend::Processes { exe, pob_root } => {
                 let mut command = Command::new(exe);
@@ -351,7 +351,8 @@ impl Pool {
     pub fn start(config: PoolConfig) -> Result<Pool> {
         let started = Instant::now();
         let backend = if config.in_process {
-            Backend::Threads(open_pob(&config.pob_root)?)
+            open_pob(&config.pob_root)?;
+            Backend::Threads
         } else {
             if !config.pob_root.join("src").join("Ext").join("Engine").join("Boot.lua").is_file() {
                 return Err(Error::new(format!("{} has no src/Ext/Engine/Boot.lua", config.pob_root.display())));
@@ -722,43 +723,13 @@ fn compare_gem_rows(a: &GemRow, b: &GemRow) -> Ordering {
 }
 
 /// Makes this process ready to run PoB: enters its `src/` folder (PoB loads its files by
-/// relative path) and loads LuaJIT.
-pub(crate) fn open_pob(pob_root: &Path) -> Result<Arc<LuaLib>> {
+/// relative path). LuaJIT and the `lua-utf8` module are part of the program.
+pub(crate) fn open_pob(pob_root: &Path) -> Result<()> {
     let src = pob_root.join("src");
-    let runtime = pob_root.join("runtime");
     if !src.join("Ext").join("Engine").join("Boot.lua").is_file() {
         return Err(Error::new(format!("{} has no src/Ext/Engine/Boot.lua", pob_root.display())));
     }
-    std::env::set_current_dir(&src).map_err(|e| Error::new(format!("can't enter {}: {e}", src.display())))?;
-    add_to_library_path(&runtime);
-    LuaLib::load(&luajit_library(&runtime))
-}
-
-/// PoB's native Lua modules (lua-utf8.dll and friends) sit next to lua51.dll and load more
-/// libraries from the same folder.
-fn add_to_library_path(runtime: &Path) {
-    let variable = if cfg!(windows) { "PATH" } else { "LD_LIBRARY_PATH" };
-    let mut paths = vec![runtime.to_path_buf()];
-    if let Some(current) = std::env::var_os(variable) {
-        paths.extend(std::env::split_paths(&current).filter(|path| path != runtime));
-    }
-    if let Ok(joined) = std::env::join_paths(paths) {
-        std::env::set_var(variable, joined);
-    }
-}
-
-/// PoB's own LuaJIT on Windows. Elsewhere the system's, or the library named in `POB_LUAJIT`.
-fn luajit_library(runtime: &Path) -> PathBuf {
-    if let Some(path) = std::env::var_os("POB_LUAJIT") {
-        return PathBuf::from(path);
-    }
-    if cfg!(windows) {
-        runtime.join("lua51.dll")
-    } else if cfg!(target_os = "macos") {
-        PathBuf::from("libluajit-5.1.dylib")
-    } else {
-        PathBuf::from("libluajit-5.1.so.2")
-    }
+    std::env::set_current_dir(&src).map_err(|e| Error::new(format!("can't enter {}: {e}", src.display())))
 }
 
 #[cfg(test)]

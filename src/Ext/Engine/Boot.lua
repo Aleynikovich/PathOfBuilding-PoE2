@@ -11,10 +11,8 @@
 local LOG_LINES = 200
 
 package.path = "../runtime/lua/?.lua;../runtime/lua/?/init.lua;" .. package.path
-if package.config:sub(1, 1) == "\\" then
-	-- Windows: PoB's own native modules (lua-utf8.dll and friends)
-	package.cpath = "../runtime/?.dll;" .. package.cpath
-end
+-- Native modules: LuaJIT and `lua-utf8` are built into the host program, which registers `lua-utf8` in
+-- package.preload, so nothing is loaded from ../runtime.
 
 -- Modules/Main.lua reads the command line
 arg = arg or { }
