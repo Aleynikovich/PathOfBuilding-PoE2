@@ -13,7 +13,8 @@ export interface DialogButton {
 export interface DialogSpec {
   title: string;
   text?: ReactNode;
-  /** A name box, with its label. `check` answers what is wrong with a name, or null. */
+  /** A name box, with its label. `check` answers what is wrong with a name, or null; "" when it is only not
+   *  changed yet (nothing to say, but the button waits). */
   input?: { label: string; value: string; check?(value: string, place: string): string | null };
   /** A folder box: the places to choose from, by key. */
   places?: { label: string; options: { key: string; label: string }[]; value: string };
@@ -65,7 +66,7 @@ function GameDialog({ spec, onAnswer }: { spec: DialogSpec; onAnswer(answer: Dia
         method="dialog"
         onSubmit={(event) => {
           event.preventDefault();
-          if (primary && !problem) answer(primary.id);
+          if (primary && problem === null) answer(primary.id);
         }}
       >
         <header className="g-dialog-title">

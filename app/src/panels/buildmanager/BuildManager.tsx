@@ -136,7 +136,7 @@ export function BuildManager({ list, location, onLocation, search, onSearch, sor
       input: {
         label: `Enter the new name for this ${what.toLowerCase()}:`,
         value: copy ? freeName(list, row) : row.name,
-        check: (name) => nameProblem(name) ?? (name.trim() === row.name ? "That is its name now." : taken(name.trim()) ? `There is a ${what.toLowerCase()} with this name here already.` : null),
+        check: (name) => nameProblem(name) ?? (name.trim() === row.name ? "" : taken(name.trim()) ? `There is a ${what.toLowerCase()} with this name here already.` : null),
       },
       buttons: [{ id: "save", label: copy ? "Copy" : "Rename", primary: true }],
     });
