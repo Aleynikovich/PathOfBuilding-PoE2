@@ -626,6 +626,15 @@ local function weigh(declared, parts, depth)
 	return result
 end
 
+-- The Calcs tab's Skill Hit Damage heading is DisplayDamage, text PoB writes from TotalDPS (CalcOffence). In the
+-- averaged copy it is written again the same way from the averaged TotalDPS. The "average damage" form is left: it
+-- comes from AverageDamage, which isn't per second.
+local function rewriteDisplayDamage(output)
+	if type(output.DisplayDamage) == "string" and output.DisplayDamage:match(" DPS$") and type(output.TotalDPS) == "number" then
+		output.DisplayDamage = formatNumSep(s_format("%.1f", output.TotalDPS)) .. " DPS"
+	end
+end
+
 -- Runs `work` with `output` (and the minion's part of it) as the output of the calculation `env`, then puts PoB's own
 -- back
 local function withOutput(env, output, work)
@@ -739,6 +748,7 @@ function Uptime.Combine(build, outputs, statNames)
 	local tab = build.calcsTab
 	local averagedMain = weigh(tab.mainEnv.player.output, main, 1)
 	local averagedCalcs = weigh(tab.calcsEnv.player.output, calcs, 1)
+	rewriteDisplayDamage(averagedCalcs)
 
 	local plainSidebar, plainCalcs = Sheet.Sidebar(build), Sheet.Calcs(build)
 	local ok, sidebar = pcall(withOutput, tab.mainEnv, averagedMain, function()

@@ -161,6 +161,17 @@ describe("Engine uptime", function()
 			end
 		end
 		assert.is_true(weightedRows > 0)
+		-- The Skill Hit Damage heading, text PoB writes from TotalDPS, is PoB's own with the option ticked
+		local function heading(calcs)
+			for _, section in ipairs(calcs) do
+				if section.name == "Skill Hit Damage" then
+					return section
+				end
+			end
+		end
+		assert.are.equal(heading(on.calcs).extra, heading(full.calcs).extra)
+		assert.are_not.equal(heading(off.calcs).extra, heading(full.calcs).extra)
+		assert.is_true(heading(full.calcs).weightedExtra)
 
 		-- 50%: the mean of the two
 		local half
