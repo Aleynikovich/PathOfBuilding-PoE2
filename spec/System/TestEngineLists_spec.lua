@@ -244,6 +244,8 @@ describe("Engine lists", function()
 	it("equips items, ticks flasks and switches weapon sets as the Items tab's controls do, and undoes it", function()
 		local ring = loadWithSpareRing()
 		local start = ok({ cmd = "save" }).xml
+		local startSummary = ok({ cmd = "summary" }).summary
+		local startSlots = ok({ cmd = "sheet" }).sheet.slots
 		local worn = build.itemsTab.slots["Ring 2"].selItemId
 		local edits = {
 			{ { cmd = "items.equip", slot = "Ring 2", item = ring }, function(itemsTab)
@@ -282,6 +284,9 @@ describe("Engine lists", function()
 			local undone = ok({ cmd = "undo" })
 			assert.is_true(undone.state.canRedo, edit[1].cmd)
 			assert.are.equal(start, ok({ cmd = "save" }).xml, edit[1].cmd)
+			-- Also what PoB's own undo leaves behind: the Activate boxes the calculation reads
+			assert.are.same(startSlots, ok({ cmd = "sheet" }).sheet.slots, edit[1].cmd)
+			assert.are.same(startSummary, undone.summary, edit[1].cmd)
 		end
 
 		-- The sheet follows

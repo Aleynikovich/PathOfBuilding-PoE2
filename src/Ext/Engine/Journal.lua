@@ -171,6 +171,18 @@ function Journal.Note(build)
 	trim()
 end
 
+-- PoB's Items tab undo (ItemsTab:RestoreUndoState) brings back the item sets but not the flask and charm "Activate" boxes
+-- of the slots, which the calculation reads: they are set from the item set in use, as ItemsTab:SetActiveItemSet does
+local function restoreActive(itemsTab)
+	for slotName, slot in pairs(itemsTab.slots) do
+		local saved = not slot.nodeId and itemsTab.activeItemSet[slotName]
+		if saved and slot.controls.activate then
+			slot.active = saved.active
+			slot.controls.activate.state = slot.active
+		end
+	end
+end
+
 -- Recalculates with the gems counted again for PoB's warnings, as an edit of the gems does (Ext/Engine/Gems.lua)
 local function rebuild(build)
 	build.skillsTab:UpdateGlobalGemCountAssignments()
@@ -191,6 +203,9 @@ local function step(build, entry, method)
 	end
 	for _, part in ipairs(entry) do
 		objects[part][method](objects[part])
+		if part == "items" then
+			restoreActive(objects[part])
+		end
 	end
 	look(build)
 	local redos = { }
