@@ -43,7 +43,7 @@ What it does today:
   enter. Two layouts come with the app. **Workspace** is the arrangement above, chosen by the window's width.
   **PoB classic** is PoB's own window: Stats is a column on the left, and Tree, Skills, Gear, Stash, Calcs and
   Config share one big box as tabs, in that order, with Best next nodes as a tab after them that starts
-  closed. Its Skills and Gear panes start as lists, as PoB's tabs (below); the rest keeps the game's look. "+" at the end of the tabs adds a
+  closed. "+" at the end of the tabs adds a
   layout copied from the one in use. A tab's menu (right click, or the dots on the tab in use; double click
   renames) renames, duplicates, resets (back to the arrangement it came with) or deletes it. Deleting one of
   the two that come with the app asks first, and the last layout can't be deleted. The Layout menu acts on the
@@ -111,9 +111,9 @@ What it does today:
   offers, sort by tier or by change, choose the gem level the numbers are for, and hide unusable gems. A gem's
   tooltip is PoB's own. A click puts the gem in, and undo takes it back.
 - **List view of Skills and Gear**: PoB's own Skills and Items tabs, as plain text lists with no pictures, for
-  people who know PoB. The pane's menu (the dots in its box's header) switches between the lists and the
-  pictures. Each layout keeps its own choice for each pane, and it comes back after a restart: PoB classic
-  starts with lists, Workspace with pictures, and a layout's reset goes back to that.
+  people who know PoB. Two buttons in the top bar, next to the layout tabs, switch the whole window: "Game look"
+  (pictures, the start) and "PoB look" (lists). The choice is the same in every layout, and it comes back
+  after a restart (local storage, `pob.look.v1`).
   - Skills: the socket groups ("(Active)" for the main skill, "(Disabled)", "(FullDPS)"), with New, Delete All
     and Delete. A click selects a group, a right-click makes it the main skill, `Ctrl` with a click switches it
     on or off and with a right-click switches its Full DPS box. The selected group's Label, Set 1, Set 2, Enabled
@@ -200,7 +200,7 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
 - The workspace is [dockview](https://dockview.dev) (`dockview-react`, pinned to one exact version), themed
   with our own CSS in `panels/dock.css`. `panels/layout.ts` holds the table of first arrangements by width
   and PoB classic's columns; `panels/layouts.ts` holds the set of layouts, the one in use and what is saved of
-  each, the panes' list or picture view included (local storage, `pob.layouts.v1`; the older `pob.layout.v1`
+  each (local storage, `pob.layouts.v1`; the older `pob.layout.v1`
   is read once and becomes the Workspace layout); `panels/LayoutTabs.tsx` is the tabs in the top bar; `panels/Workspace.tsx` hosts the dock, the box
   headers and the pop-outs, and switches layouts (the dock's `toJSON` saved into the layout left, `fromJSON` of
   the one entered; the pop-out windows close and open one after the other, as for any change of arrangement). The panes keep running in the main page: a pop-out window is
