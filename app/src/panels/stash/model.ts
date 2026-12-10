@@ -79,7 +79,7 @@ export function fetchTip(ref: ItemRef, generation: string): Promise<ItemTip | nu
   if (known) return known;
   const asked = (async () => {
     // The engines drop a tooltip asked for before another: the pointer has moved on. The one still wanted asks again.
-    for (let tries = 0; tries < 3; tries++) {
+    for (let tries = 0; tries < 4; tries++) {
       try {
         const tip = await api.itemTooltip(ref);
         if (tip) return tip;

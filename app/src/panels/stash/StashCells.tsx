@@ -65,14 +65,14 @@ function cellsOf(size: { w?: number; h?: number } | null): [number, number] {
   return size?.w && size.h ? [size.w, size.h] : [2, 2];
 }
 
-const GridCell = memo(function GridCell({ entry, acts, at, held, pointed }: { entry: Entry; acts: Acts; at: CSSProperties; held: boolean; pointed: boolean }) {
+const GridCell = memo(function GridCell({ entry, acts, left, top, width, height, held, pointed }: { entry: Entry; acts: Acts; left: number; top: number; width: number; height: number; held: boolean; pointed: boolean }) {
   const art = useGameArt();
   const picture = art.item(entry.item.baseId, entry.item.title);
   return (
     <button
       type="button"
       className={`st-item r-${rarityOf(entry.item)}${entry.state ?? ""}${held ? " is-held" : ""}${pointed ? " is-hover" : ""}${entry.item.corrupted ? " is-corrupted" : ""}`}
-      style={at}
+      style={{ left, top, width, height }}
       aria-label={label(entry)}
       aria-pressed={held}
       {...cellProps(entry, acts)}
@@ -137,6 +137,7 @@ export function StashGrid({ entries, acts, held, pointed, empty }: { entries: En
   const shownRows = Math.max(rows + 1, Math.min(columns, 12));
   return (
     <div ref={box} className="st-grid-box">
+      {entries.length === 0 && <p className="st-empty">{empty}</p>}
       {width > 0 && (
         <div className="st-grid" style={{ width: columns * size, height: shownRows * size, "--c": `${size}px` } as CSSProperties} role="group">
           <Cells columns={columns} rows={shownRows} size={size} />
@@ -145,14 +146,16 @@ export function StashGrid({ entries, acts, held, pointed, empty }: { entries: En
               key={entry.key}
               entry={entry}
               acts={acts}
-              at={{ left: x * size, top: y * size, width: w * size, height: h * size }}
+              left={x * size}
+              top={y * size}
+              width={w * size}
+              height={h * size}
               held={entry.key === held}
               pointed={entry.key === pointed}
             />
           ))}
         </div>
       )}
-      {entries.length === 0 && <p className="st-empty">{empty}</p>}
     </div>
   );
 }
@@ -162,7 +165,7 @@ export const ROW = 42;
 /** Rows drawn beyond either edge of what is in sight, so that a scroll finds them drawn, their pictures loaded. */
 const OVERSCAN = 12;
 
-const Row = memo(function Row({ entry, acts, top, value, held, pointed }: { entry: Entry; acts: Acts; top: number; value?: string; held: boolean; pointed: boolean }) {
+const Row = memo(function Row({ entry, acts, top, value, valueTitle, held, pointed }: { entry: Entry; acts: Acts; top: number; value?: string; valueTitle?: string; held: boolean; pointed: boolean }) {
   const art = useGameArt();
   const picture = art.item(entry.item.baseId, entry.item.title);
   const { item } = entry;
@@ -182,16 +185,20 @@ const Row = memo(function Row({ entry, acts, top, value, held, pointed }: { entr
         <b>{item.title ?? item.name}</b>
         {item.title && item.base && <small>{item.base}</small>}
       </span>
-      {value !== undefined && <span className="st-value">{value}</span>}
+      {value !== undefined && (
+        <span className="st-value" title={valueTitle}>
+          {value}
+        </span>
+      )}
     </button>
   );
 });
 
 /**
  * A long list as rows, of which only those in sight (and OVERSCAN either side) are in the page. `values`, when the list
- * is sorted by a stat, holds each item's figure. The scroller is the element given, so that the pane's toolbar stays.
+ * is sorted by a stat, holds the build's figure for it with each item, as PoB sorts by it; `valueTitle` says so. The scroller is the element given, so that the pane's toolbar stays.
  */
-export function StashRows({ entries, acts, values, held, pointed, scroller, empty }: { entries: Entry[]; acts: Acts; values?: Map<string, number | null>; held: string | null; pointed: string | null; scroller: RefObject<HTMLDivElement | null>; empty: ReactNode }) {
+export function StashRows({ entries, acts, values, valueTitle, held, pointed, scroller, empty }: { entries: Entry[]; acts: Acts; values?: Map<string, number | null>; valueTitle?: string; held: string | null; pointed: string | null; scroller: RefObject<HTMLDivElement | null>; empty: ReactNode }) {
   const [view, setView] = useState({ first: 0, count: 30 });
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -227,6 +234,7 @@ export function StashRows({ entries, acts, values, held, pointed, scroller, empt
             acts={acts}
             top={(from + index) * ROW}
             value={values ? (value === null || value === undefined ? "–" : number(value)) : undefined}
+            valueTitle={valueTitle}
             held={entry.key === held}
             pointed={entry.key === pointed}
           />

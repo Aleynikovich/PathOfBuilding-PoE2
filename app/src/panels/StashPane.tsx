@@ -99,7 +99,7 @@ function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, o
         <span className="st-count">
           {entries.length} {entries.length === 1 ? "item" : "items"}
         </span>
-        <span className="st-gap" />
+        <span className="st-btns">
         {askAll ? (
           <span className="st-ask" role="group" aria-label="Delete every item?">
             Delete every item?
@@ -123,6 +123,7 @@ function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, o
             </button>
           </>
         )}
+        </span>
       </div>
       {error && <p className="st-error">{error}</p>}
       <div className="st-body" onScroll={onScroll}>
@@ -188,7 +189,7 @@ function DbTab({ db, choice, onChoice, generation, acts, held, pointed, onScroll
           <select aria-label="Sort by" title="Sort by" value={choice.sort} onChange={(event) => onChoice({ ...choice, sort: Number(event.target.value) })}>
             {sorts.map((sort, index) => (
               <option key={index} value={index}>
-                {index === 0 ? "Sort by name" : `Sort by ${sort.label}`}
+                {sort.label}
               </option>
             ))}
           </select>
@@ -204,7 +205,7 @@ function DbTab({ db, choice, onChoice, generation, acts, held, pointed, onScroll
       </div>
       {(list.error || catalog.error || power.error) && <p className="st-error">{list.error ?? catalog.error ?? power.error}</p>}
       <div className="st-body" ref={scroller} onScroll={onScroll}>
-        <StashRows entries={entries} acts={acts} values={values} held={held} pointed={pointed} scroller={scroller} empty={list.data ? "Nothing matches these filters." : "…"} />
+        <StashRows entries={entries} acts={acts} values={values} valueTitle={ranked && stat ? `The build's ${sorts?.[choice.sort]?.label.replace(/^Sort by /, "") ?? stat} with this item, in the slot it does best in` : undefined} held={held} pointed={pointed} scroller={scroller} empty={list.data ? "Nothing matches these filters." : "…"} />
       </div>
     </>
   );
@@ -247,13 +248,12 @@ function SharedTab({ version, acts, held, pointed, onScroll }: Omit<TabProps, "b
 function HeldBar({ held, busy, onEquip, onAdd, onShare, onDelete, onPutDown }: { held: HeldItem; busy: boolean; onEquip(): void; onAdd(): void; onShare(): void; onDelete(): void; onPutDown(): void }) {
   const name = held.item.title ?? held.item.name;
   const slots = held.slots;
+  const hint = slots === null ? "…" : slots.length > 0 ? "Click a lit slot in the Gear pane, or drag the item there" : "No slot takes it now";
   return (
-    <div className="st-held" role="group" aria-label={`Holding ${name}`}>
-      <p>
+    <div className="st-held" role="group" aria-label={`Holding ${name}. ${hint}`}>
+      <p title={hint}>
         <span className="lbl">Holding</span> <b className={`r-${(held.item.rarity ?? "normal").toLowerCase()}`}>{name}</b>
-        <span className="st-hint">
-          {slots === null ? " …" : slots.length > 0 ? ` · click a lit slot in Gear, or drag it there` : " · no slot takes it now"}
-        </span>
+        {slots !== null && slots.length === 0 && <span className="st-hint"> · no slot takes it now</span>}
       </p>
       <div className="st-acts">
         <button type="button" className="g-btn" disabled={busy} title="Where PoB's Ctrl+click puts it" onClick={onEquip}>

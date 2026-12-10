@@ -21,19 +21,20 @@
 /* --- tabs: the game's stash tab labels, three pieces; they overlap a little, the open one on top --- */
 .st-tabs { display: flex; align-items: end; min-width: 0; padding: 0 4px; overflow: hidden; }
 .st-tab {
-  --th: 27px;
+  --th: 26px;
   position: relative;
   display: grid;
-  grid-template-columns: calc(var(--th) * .92) auto calc(var(--th) * .9);
-  flex: none;
+  grid-template-columns: calc(var(--th) * .62) minmax(0, auto) calc(var(--th) * .6);
+  flex: 0 1 auto;
+  min-width: 0;
   height: var(--th);
-  margin: 0 -6px 0 0;
+  margin: 0 -5px 0 0;
   padding: 0;
   border: 0;
   background: none;
   color: #8f8775;
-  font: 13.5px/1 var(--title);
-  letter-spacing: .03em;
+  font: 13px/1 var(--title);
+  letter-spacing: .02em;
   white-space: nowrap;
   filter: brightness(.72);
 }
@@ -41,7 +42,7 @@
 /* Left 37x37 in 48x48, centre 54x37 in 64x48, right 36x37 in 48x48 */
 .st-tab::before { background: var(--ui-stash-tab-l) 0 0 / 129.7% 129.7% no-repeat; }
 .st-tab::after { background: var(--ui-stash-tab-r) 0 0 / 133.3% 129.7% no-repeat; }
-.st-tab > span { display: grid; place-content: center; padding: 3px 2px 0; background: var(--ui-stash-tab-m) 0 0 / 118.5% 129.7% repeat-x; }
+.st-tab > span { display: block; min-width: 0; padding: 7px 1px 0; overflow: hidden; text-overflow: ellipsis; background: var(--ui-stash-tab-m) 0 0 / 118.5% 129.7% repeat-x; }
 .st-tab:hover { filter: none; color: #b9ad90; }
 .st-tab.is-on { z-index: 1; filter: none; color: var(--gold-bright); }
 .st-tab:focus-visible { outline: 1px solid var(--gold-bright); outline-offset: -2px; }
@@ -71,7 +72,7 @@
   gap: 5px;
   min-width: 0;
   padding: 5px 6px;
-  background: var(--ui-stash-strip) 0 0 / 100.9% 126.3% no-repeat, #15140f;
+  background: linear-gradient(rgb(0 0 0 / .4), rgb(0 0 0 / .4)), var(--ui-stash-strip) 0 0 / 100.9% 126.3% no-repeat, #15140f;
   border-bottom: 1px solid #000;
   color: var(--dim);
   font: 12px var(--font);
@@ -92,6 +93,7 @@
   font-size: 12.5px;
 }
 .st-bar select { flex: 0 1 auto; cursor: pointer; }
+.st-filters select { flex: 1 1 100px; }
 .st-bar select option { background: #0d0c0a; color: var(--text); }
 .st-bar select:focus, .st-bar .st-find:focus { border-color: var(--gold); }
 .st-bar .st-find { flex: 1 1 140px; color: #f1e8d0; caret-color: #f1e8d0; font: 13.5px var(--serif); }
@@ -102,13 +104,15 @@
 .st-search .st-count { margin-left: auto; }
 .st-wait { margin-right: 6px; color: var(--gold); }
 .st-gap { flex: 1; }
+/* The buttons stay together at the right, also when they go to a line of their own */
+.st-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; margin-left: auto; }
 .st-note { color: var(--faint); font-size: 11.5px; }
 .st-ask { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
 .st-error, .st-message { margin: 0; padding: 4px 8px; font: 12px var(--font); }
 .st-error { color: var(--bad); background: #1a0d0c; }
 .st-message { color: var(--gold-bright); background: #17140d; border-top: 1px solid #2d2a22; }
 .st-message.is-bad { color: var(--bad); background: #1a0d0c; }
-.st-empty { margin: 8px; color: var(--faint); font: 12px var(--font); text-align: center; }
+.st-empty { margin: 2px 8px 8px; color: var(--faint); font: 12px var(--font); text-align: center; }
 
 /* What scrolls: the grid, or the rows */
 .st-body { position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
@@ -207,16 +211,16 @@
 :is(.st-item, .st-row):focus-visible { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
 
 /* --- the item picked up: what can be done with it --- */
-.st-held { display: grid; gap: 5px; padding: 6px 8px 7px; background: #121009; border-top: 1px solid #3a3122; font: 12px var(--font); }
-.st-held p { margin: 0; color: var(--dim); overflow-wrap: anywhere; }
+.st-held { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px 6px; background: #121009; border-top: 1px solid #3a3122; font: 12px var(--font); }
+.st-held p { flex: 1 1 150px; min-width: 0; margin: 0; color: var(--dim); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .st-held .lbl { color: var(--gold); font: 11px var(--title); letter-spacing: .06em; }
 .st-held b { font: 13.5px var(--title); font-weight: 400; color: var(--r-normal); }
 .st-held b.r-magic { color: var(--r-magic); }
 .st-held b.r-rare { color: var(--r-rare); }
 .st-held b.r-unique, .st-held b.r-relic { color: var(--r-unique); }
 .st-held .st-hint { color: var(--faint); }
-.st-acts { display: flex; flex-wrap: wrap; gap: 5px; }
-.st-acts .g-btn { height: 24px; font-size: 12px; }
+.st-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.st-acts .g-btn { height: 22px; padding: 0 7px; font-size: 11.5px; }
 .st-acts .g-btn:disabled { cursor: default; opacity: .45; }
 
 /* The tooltip beside the pane, while PoB works out its comparison */
@@ -224,6 +228,6 @@
 
 /* --- the Gear pane's slots that take the item picked up: lit, as the game lights where an item can go --- */
 :where(.g-gear) .is-target { cursor: copy; }
-:where(.g-gear) :is(.slot, .holder, .charm, .jewel).is-target { box-shadow: inset 0 0 0 1px rgb(234 211 162 / .7), inset 0 0 12px rgb(201 166 107 / .35); }
-:where(.g-gear) .slot.is-target.is-empty { background-color: #1c1912; }
-:where(.g-gear) .is-target:hover { box-shadow: inset 0 0 0 2px var(--gold-bright), inset 0 0 16px rgb(201 166 107 / .5); }
+/* An outline, which is drawn over the item's picture, and a gold tint where the picture lets it through */
+:where(.g-gear) :is(.slot, .holder, .charm, .jewel).is-target { outline: 2px solid rgb(234 211 162 / .7); outline-offset: -2px; background-color: #2a2414; }
+:where(.g-gear) .is-target:hover { outline-color: var(--gold-bright); background-color: #3a3018; }

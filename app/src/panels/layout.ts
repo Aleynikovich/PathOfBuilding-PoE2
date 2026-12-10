@@ -104,7 +104,7 @@ const LAYOUTS: Layout[] = [
     columns: [
       STATS,
       { width: null, top: ["tree"] },
-      { width: 380, top: ["power", "gear", "stash", "skills", "calcs", "config"] },
+      { width: 380, top: ["power", "gear", "skills", "calcs", "config"], bottom: ["stash"], bottomHeight: 420 },
     ],
   },
 ];
