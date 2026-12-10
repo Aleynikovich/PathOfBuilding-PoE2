@@ -82,7 +82,7 @@ span.sock-active, span.sock { cursor: default; }
 .sock-active.from-item { background: var(--ui-item-skill) -3% -3% / 112% 112% no-repeat, var(--ring) 0 0 / 111.8% 111.8% no-repeat; }
 /* A group without a skill gem: the ring alone, with a "+" */
 .sock-active.is-empty { position: relative; background: var(--ring) 0 0 / 111.8% 111.8% no-repeat, #0b0b0c; }
-.sock-active.is-empty::after { content: "+"; position: absolute; inset: 0; display: grid; place-content: center; color: var(--faint); font: 22px/1 var(--serif); }
+.sock-active.is-empty::after { content: ""; position: absolute; inset: 0; color: var(--faint); background: linear-gradient(currentColor, currentColor) 50% 50% / 8px 2px no-repeat, linear-gradient(currentColor, currentColor) 50% 50% / 2px 8px no-repeat; }
 button.sock-active.is-empty:hover::after { color: var(--gold-bright); }
 .sock-active.is-off { filter: grayscale(1) brightness(.5); }
 .noart .sock-active { border: 2px solid var(--a-int); background: #0b0b0c; }
@@ -121,7 +121,9 @@ button.sock-active.is-empty:hover::after { color: var(--gold-bright); }
 .sock.a-dex { --ring-b: var(--ui-sup-dex); --ring-t: var(--ui-sup-dex-top); }
 .sock.a-none { --ring-b: var(--ui-sup-white); --ring-t: var(--ui-sup-white-top); }
 .sock.is-empty::before { background: var(--ui-sup-empty) 0 0 / 120% 120% no-repeat; opacity: .8; }
-.sock.is-empty::after { content: "+"; position: absolute; inset: 0; display: grid; place-content: center; color: var(--faint); font: 20px/1 var(--serif); }
+/* The empty ring's picture (92x92, drawn at 120%) has its ring about 1.9px right of and 1.3px below the socket's middle:
+   the "+" is drawn as two bars (a font's "+" is not centred in its box) on the ring's middle, not the socket's. */
+.sock.is-empty::after { content: ""; position: absolute; inset: 0; color: var(--faint); background: linear-gradient(currentColor, currentColor) calc(50% + 1.9px) calc(50% + 1.3px) / 7px 2px no-repeat, linear-gradient(currentColor, currentColor) calc(50% + 1.9px) calc(50% + 1.3px) / 2px 7px no-repeat; }
 .sock.is-empty:hover::before, .sock.is-empty.is-hover::before { opacity: 1; }
 .sock.is-empty:hover::after, .sock.is-empty.is-hover::after { color: var(--gold-bright); }
 .sock.is-off::before { filter: grayscale(1) brightness(.45); }
