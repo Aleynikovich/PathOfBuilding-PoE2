@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import { api, errorText, type Edited, type ItemDb, type ItemRef, type ItemSlot, type ItemTip, type SharedItem } from "../api";
 import { holdPictures, UI_PICTURES, useGameArt } from "../gameart";
+import type { BenchStart } from "./bench/model";
 import { ItemTooltip } from "./gear/ItemTooltip";
 import { placeTip } from "./GearPane";
 import { StashGrid, StashRows, type Acts, type Entry } from "./stash/StashCells";
@@ -24,6 +25,8 @@ export interface StashPaneProps {
   held: HeldItem | null;
   onHold: Dispatch<SetStateAction<HeldItem | null>>;
   onChange(action: () => Promise<Edited>): Promise<boolean>;
+  /** Opens the item viewer: to craft an item, make one from its text, or change one. */
+  onOpenItem?(start: BenchStart, from: Element): void;
 }
 
 /** The words PoB's filter boxes don't say themselves. */
@@ -69,7 +72,7 @@ interface TabProps {
 }
 
 /** The build's items, with the buttons of PoB's list of them. */
-function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, onChange, onScroll }: TabProps & { loadout: number; onLoadout(loadout: number): void }) {
+function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, onChange, onScroll, onOpenItem }: TabProps & { loadout: number; onLoadout(loadout: number): void; onOpenItem?(start: BenchStart, from: Element): void }) {
   const { data, error } = useBuildItems(loadout, generation);
   const [askAll, setAskAll] = useState(false);
   const entries = useMemo<Entry[]>(
@@ -100,6 +103,16 @@ function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, o
           {entries.length} {entries.length === 1 ? "item" : "items"}
         </span>
         <span className="st-btns">
+        {onOpenItem && !askAll && (
+          <>
+            <button type="button" className="g-btn" title="PoB's Craft item: a base, then its modifiers" onClick={(event) => onOpenItem({ kind: "craft" }, event.currentTarget)}>
+              Craft item…
+            </button>
+            <button type="button" className="g-btn" title="PoB's Create custom: an item from its text, as the game copies it with Ctrl+C (Ctrl+V anywhere does the same)" onClick={(event) => onOpenItem({ kind: "text" }, event.currentTarget)}>
+              Create custom…
+            </button>
+          </>
+        )}
         {askAll ? (
           <span className="st-ask" role="group" aria-label="Delete every item?">
             Delete every item?
@@ -245,7 +258,7 @@ function SharedTab({ version, acts, held, pointed, onScroll }: Omit<TabProps, "b
 }
 
 /** What can be done with the item picked up, and how to put it in. */
-function HeldBar({ held, busy, onEquip, onAdd, onShare, onDelete, onPutDown }: { held: HeldItem; busy: boolean; onEquip(): void; onAdd(): void; onShare(): void; onDelete(): void; onPutDown(): void }) {
+function HeldBar({ held, busy, onEquip, onAdd, onShare, onDelete, onPutDown, onEdit }: { held: HeldItem; busy: boolean; onEquip(): void; onAdd(): void; onShare(): void; onDelete(): void; onPutDown(): void; onEdit?(from: Element): void }) {
   const name = held.item.title ?? held.item.name;
   const slots = held.slots;
   const hint = slots === null ? "…" : slots.length > 0 ? "Click a lit slot in the Gear pane, or drag the item there" : "No slot takes it now";
@@ -262,6 +275,11 @@ function HeldBar({ held, busy, onEquip, onAdd, onShare, onDelete, onPutDown }: {
         {held.from !== "build" && (
           <button type="button" className="g-btn" disabled={busy} title="A copy into the build's items, not equipped" onClick={onAdd}>
             Add to build
+          </button>
+        )}
+        {onEdit && (
+          <button type="button" className="g-btn" title={held.from === "build" ? "Open it in the item viewer to change it" : "Open a copy in the item viewer, to change before adding it"} onClick={(event) => onEdit(event.currentTarget)}>
+            Edit…
           </button>
         )}
         {held.from !== "shared" && (
@@ -282,7 +300,7 @@ function HeldBar({ held, busy, onEquip, onAdd, onShare, onDelete, onPutDown }: {
   );
 }
 
-export function StashPane({ buildKey, revision, busy, choices, onChoices, held, onHold, onChange }: StashPaneProps) {
+export function StashPane({ buildKey, revision, busy, choices, onChoices, held, onHold, onChange, onOpenItem }: StashPaneProps) {
   const art = useGameArt();
   // The pictures a cell or tab needs only on hover, or once it is picked: loaded when the pane opens
   useEffect(() => {
@@ -375,6 +393,12 @@ export function StashPane({ buildKey, revision, busy, choices, onChoices, held, 
       }
     },
     onPutDown: () => onHold(null),
+    onEdit: onOpenItem
+      ? (from: Element) => {
+          onHold(null);
+          onOpenItem({ kind: "item", ref: held.ref }, from);
+        }
+      : undefined,
   };
 
   const tab = choices.tab;
@@ -406,7 +430,7 @@ export function StashPane({ buildKey, revision, busy, choices, onChoices, held, 
         ))}
       </div>
       <div className="st-panel" role="tabpanel">
-        {tab === "build" && <BuildTab {...tabProps} loadout={choices.loadout} onLoadout={(loadout) => onChoices({ loadout })} />}
+        {tab === "build" && <BuildTab {...tabProps} loadout={choices.loadout} onLoadout={(loadout) => onChoices({ loadout })} onOpenItem={onOpenItem} />}
         {(tab === "unique" || tab === "rare") && <DbTab key={tab} {...tabProps} db={tab} choice={choices[tab]} onChoice={(choice) => onChoices({ [tab]: choice })} />}
         {tab === "shared" && <SharedTab {...tabProps} version={sharedVersion} />}
         {held && heldActs && <HeldBar held={held} busy={busy} {...heldActs} />}
