@@ -218,12 +218,15 @@ describe("Engine tree", function()
 			end
 			return false
 		end
+		-- The keys differ in their first letters too: with one shared prefix ("missing1", "missing2", ...) the hashes
+		-- of some seeds all point at places that hold no displaced node, and none of 400 keys moved anything.
 		local moves
-		for try = 1, 400 do
+		for try = 1, 3000 do
+			local key = string.char(97 + try % 26, 97 + math.floor(try / 26) % 26, 97 + math.floor(try / 676) % 26)..try
 			local data = loadstring(source)()
-			data.nodes["missing"..try] = nil
+			data.nodes[key] = nil
 			if moved(order(data.nodes)) then
-				moves = "missing"..try
+				moves = key
 				break
 			end
 		end
