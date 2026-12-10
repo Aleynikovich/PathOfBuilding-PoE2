@@ -1,0 +1,29 @@
+# Which licences may come into the program: `cargo deny check licenses`, run by .github/workflows/slop-app.yml.
+# A new dependency under a licence not listed here fails CI. Copyleft licences (GPL, LGPL, AGPL) are not
+# listed on purpose: ask in an issue first.
+
+[graph]
+# The program is built for Windows only; crates that only Linux or macOS builds pull in don't count
+targets = ["x86_64-pc-windows-msvc"]
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    # Copyleft per file only, and we don't change those files. Tauri pulls these in (cssparser, selectors, ...)
+    "MPL-2.0",
+]
+
+# oozextract (used by pob-gameart to unpack the game's files) is labelled MIT, so this check lets it through,
+# but it is a port of the GPL-3.0-or-later ooz. Builds are therefore distributed under the GPL-3.0-or-later:
+# see app/licenses/ and app/tools/notices.py.

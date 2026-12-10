@@ -1,8 +1,9 @@
 //! Oodle, the compression the game's bundles use (each block is Leviathan in this install).
 //!
 //! This is the only place that names the decompressor. `oozextract` is pure Rust and labelled MIT, but it is a
-//! port of `ooz`, which is GPL-3.0. That is fine for an app built and used on one's own PC; look at it again
-//! before handing builds to anyone else. Replacing it means replacing this one function and the line in Cargo.toml.
+//! port of `ooz`, which is GPL-3.0-or-later. So the built program is distributed under the GPL-3.0-or-later
+//! (app/licenses/GPL-3.0.txt and the notices made by app/tools/notices.py go into every build); the source stays
+//! MIT. Replacing the decoder means replacing this one function and the line in Cargo.toml.
 
 use crate::{Error, Result};
 use std::panic::{catch_unwind, AssertUnwindSafe};

@@ -1,0 +1,81 @@
+# Fork-only: builds the portable Windows zip of Path of Slop.
+#  - Pushing a tag slop-vX.Y.Z makes a DRAFT GitHub release with the zip. Nothing is public until someone
+#    presses Publish on it.
+#  - Running it by hand (Actions tab, any branch) keeps the zip with the run for 14 days, for testers.
+# Tags are slop-v*, never v*, so they can't collide with upstream's version tags.
+name: Release
+on:
+  push:
+    tags: [ 'slop-v*' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  zip:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: Build the program
+        working-directory: app
+        run: |
+          npm ci
+          npm run app:build
+
+      - name: Third-party notices
+        run: python app/tools/notices.py THIRD-PARTY-NOTICES.txt
+
+      - name: Assemble the folder and zip it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME -replace '^slop-v', '' } else { "dev-$($env:GITHUB_SHA.Substring(0, 9))" }
+          $out = "dist\Path of Slop"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          Copy-Item app\target\release\path-of-slop.exe $out
+          # The same layout as a checkout, which is what the engines are tested in
+          Copy-Item -Recurse src "$out\src"
+          Copy-Item -Recurse runtime "$out\runtime"
+          # PoB's classic window and its updater stay out: the classic window, with LiveSync, runs from a clone
+          Remove-Item -LiteralPath "$out\runtime\Path{space}of{space}Building-PoE2.exe", "$out\runtime\Update.exe"
+          Copy-Item manifest.xml, LICENSE.md, THIRD-PARTY-NOTICES.txt, app\licenses\GPL-3.0.txt $out
+          @"
+          Path of Slop $version
+
+          Run path-of-slop.exe. Keep this folder together: the program needs src\ and runtime\ next to it.
+          Licences: LICENSE.md (Path of Building), THIRD-PARTY-NOTICES.txt and GPL-3.0.txt.
+          Source and help: https://github.com/${{ github.repository }}
+          "@ | Set-Content -Encoding utf8 "$out\README.txt"
+          $zip = "dist\PathOfSlop-$version-win64.zip"
+          Compress-Archive -Path $out -DestinationPath $zip
+          (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() + "  " + (Split-Path $zip -Leaf) | Set-Content "$zip.sha256"
+
+      - name: Keep the zip with the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: PathOfSlop-win64
+          path: dist/*.zip*
+          retention-days: 14
+
+      # Not --generate-notes: on the first release it would list every upstream pull request ever merged
+      - name: Draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" (Get-ChildItem dist -File).FullName --draft --title "Path of Slop ${{ github.ref_name }}" --notes "Draft: write the notes before publishing."

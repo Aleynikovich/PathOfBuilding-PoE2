@@ -1,0 +1,60 @@
+# Fork-only: builds and tests the Path of Slop window (app/) on Windows, and checks the licences of its
+# Rust dependencies against app/deny.toml. The Lua side, src/Ext/ specs included, is tested by fork-tests.yml.
+name: App
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'app/**', 'src/Ext/**', '.github/workflows/slop-app.yml' ]
+  pull_request:
+    branches: [ main ]
+    paths: [ 'app/**', 'src/Ext/**', '.github/workflows/slop-app.yml' ]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+      - name: Install npm packages
+        run: npm ci
+      # tsc --noEmit, then vite build: the Rust tests compile the window's dist/ into the program
+      - name: Type check and bundle the window
+        run: npm run build
+      # The engine tests load runtime/lua51.dll from this checkout; the game-art tests skip themselves without a game
+      - name: Rust tests
+        run: cargo test --release --locked --workspace
+      # Not checked yet: the code isn't rustfmt-formatted. Turn this on after one `cargo fmt` commit.
+      # - name: Formatting
+      #   run: cargo fmt --all --check
+
+  licences:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: cargo deny
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: app/Cargo.toml
+          command: check
+          command-arguments: licenses
