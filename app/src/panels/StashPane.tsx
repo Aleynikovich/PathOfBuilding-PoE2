@@ -93,7 +93,7 @@ function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, o
   useEffect(() => setAskAll(false), [generation]);
   return (
     <>
-      <div className="st-bar">
+      <div className={onOpenItem && !askAll ? "st-bar has-make" : "st-bar"}>
         <select aria-label="Loadout" value={shown} onChange={(event) => onLoadout(Number(event.target.value))}>
           {(data?.loadouts ?? ["Any Loadout"]).map((label, index) => (
             <option key={index} value={index + 1}>
@@ -104,17 +104,21 @@ function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, o
         <span className="st-count">
           {entries.length} {entries.length === 1 ? "item" : "items"}
         </span>
-        <span className="st-btns">
         {onOpenItem && !askAll && (
           <>
-            <button type="button" className="g-btn" title="PoB's Craft item: a base, then its modifiers" onClick={(event) => onOpenItem({ kind: "craft" }, event.currentTarget)}>
-              Craft item…
-            </button>
-            <button type="button" className="g-btn" title="PoB's Create custom: an item from its text, as the game copies it with Ctrl+C (Ctrl+V anywhere does the same)" onClick={(event) => onOpenItem({ kind: "text" }, event.currentTarget)}>
-              Create custom…
-            </button>
+            {/* Its own group, so that a narrow pane puts it on a line with the count (see stash.css) */}
+            <span className="st-make">
+              <button type="button" className="g-btn" title="PoB's Craft item: a base, then its modifiers" onClick={(event) => onOpenItem({ kind: "craft" }, event.currentTarget)}>
+                Craft item…
+              </button>
+              <button type="button" className="g-btn" title="PoB's Create custom: an item from its text, as the game copies it with Ctrl+C (Ctrl+V anywhere does the same)" onClick={(event) => onOpenItem({ kind: "text" }, event.currentTarget)}>
+                Create custom…
+              </button>
+            </span>
+            <span className="st-break" />
           </>
         )}
+        <span className="st-btns">
         {askAll ? (
           <span className="st-ask" role="group" aria-label="Delete every item?">
             Delete every item?
