@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { EngineStatus, Summary, TreeState } from "../api";
 import { PANES, PANE_TITLE, type PaneId } from "./layout";
+import { LayoutTabs } from "./LayoutTabs";
 import { UpdateNotice } from "./UpdateNotice";
 
 interface LayoutProps {
@@ -64,7 +65,7 @@ interface Props {
 
 /** The bar across the top: which build is open, and what was done to it. */
 export function TopBar({ status, name, summary, state, editing, buildsOpen, builds, onBuilds, layout, onUndo, onRedo, onReset, onSave }: Props) {
-  const engines = status.state === "ready" ? `${status.engines} engines · PoB ${status.pobVersion ?? "?"}` : status.state === "failed" ? "Engines failed" : "Starting engines…";
+  const engines = status.state === "ready" ? (status.growing ? "Starting engines…" : `${status.engines} ${status.engines === 1 ? "engine" : "engines"} · PoB ${status.pobVersion ?? "?"}`) : status.state === "failed" ? "Engines failed" : "Starting engines…";
   return (
     <header className="topbar">
       <div className="topbar-builds">
@@ -86,6 +87,7 @@ export function TopBar({ status, name, summary, state, editing, buildsOpen, buil
           <span>No build open</span>
         )}
       </div>
+      {layout && <LayoutTabs />}
       <div className="topbar-actions">
         <UpdateNotice />
         {layout && <LayoutMenu {...layout} />}
@@ -94,7 +96,7 @@ export function TopBar({ status, name, summary, state, editing, buildsOpen, buil
         <button className="btn" disabled={!name || editing} onClick={onReset} title="Back to the build as it was opened">Reset</button>
         <button className="btn gold" disabled={!name} onClick={onSave} title="Write the build, with your changes, to a file PoB can open">Save as…</button>
         <span className={status.state === "failed" ? "engines bad" : "engines"} title={status.error ?? status.pobRoot ?? ""}>
-          <span className={`dot ${status.state}`} />{engines}
+          <span className={status.growing ? "dot starting" : `dot ${status.state}`} />{engines}
         </span>
       </div>
     </header>

@@ -24,13 +24,13 @@ fn power(pool: &Pool, stat: Option<&str>, max_depth: Option<u32>) -> NodePower {
 /// this process; the pool under test is three engine processes.
 #[test]
 fn several_engines_give_the_numbers_of_one() {
-    let (one, fixture) = start(1, true);
+    let (mut one, fixture) = start(1, true);
     let summary = one.load_build_file(&fixture).expect("the build loads");
     assert_eq!(summary["className"], "Witch");
     assert_eq!(summary["level"], 61);
     assert!(summary["stats"]["CombinedDPS"].as_f64().unwrap() > 0.0);
 
-    let (three, _) = start(3, false);
+    let (mut three, _) = start(3, false);
     assert_eq!(three.len(), 3);
     assert_eq!(three.load_build_file(&fixture).expect("the build loads"), summary);
     // Of two equally short paths to a node, every engine takes the same (src/Ext/Engine/Tree.lua)
@@ -107,9 +107,9 @@ fn main_socket(pool: &Pool) -> (serde_json::Value, u32) {
 /// One test, as above: the reference is one engine as a thread, the pool under test three engine processes.
 #[test]
 fn gem_rankings_and_edits_keep_the_engines_in_step() {
-    let (one, fixture) = start(1, true);
+    let (mut one, fixture) = start(1, true);
     let summary = one.load_build_file(&fixture).expect("the build loads");
-    let (three, _) = start(3, false);
+    let (mut three, _) = start(3, false);
     assert_eq!(three.load_build_file(&fixture).expect("the build loads"), summary);
 
     // Supports for a new socket of the main skill: the pool ranks them as one engine does
@@ -197,4 +197,62 @@ fn gem_rankings_and_edits_keep_the_engines_in_step() {
     assert_eq!(expected.base, split.base);
     assert_eq!(expected.rows, split.rows);
     assert_ne!(Some(summary["stats"][&stat].as_f64().expect("the main skill's number")), split.base);
+}
+
+/// The pool the window runs: engine 0 alone until node power asks for the others, which then hold the build as it
+/// is, edits included, and give the numbers of one engine.
+#[test]
+fn engines_started_later_hold_the_build_as_it_is() {
+    let (mut one, fixture) = start(1, true);
+    let summary = one.load_build_file(&fixture).expect("the build loads");
+
+    let root = find_pob_root(None).expect("the PoB checkout");
+    let mut config = PoolConfig::new(&root);
+    config.engines = 3;
+    config.pin = false;
+    config.lazy = true;
+    config.worker_exe = Some(PathBuf::from(env!("CARGO_BIN_EXE_pob-engine")));
+    let mut lazy = Pool::start(config).expect("the pool starts");
+    assert_eq!((lazy.len(), lazy.capacity(), lazy.needs_extra_engines()), (1, 3, true));
+    assert_eq!(lazy.load_build_file(&fixture).expect("the build loads"), summary);
+
+    // An unsaved edit before the other engines exist
+    let tree = one.request(0, &json!({ "cmd": "tree" })).expect("the tree");
+    let target = tree["state"]["reach"].as_array().expect("reachable nodes").iter().find(|entry| entry[1] == 2).expect("a node two points away")[0].clone();
+    let alloc = json!({ "cmd": "tree.alloc", "id": target });
+    let edited = one.edit(&alloc).expect("one engine allocates");
+    assert_eq!(lazy.edit(&alloc).expect("the first engine allocates")["summary"], edited["summary"]);
+    assert_eq!(lazy.len(), 1);
+
+    lazy.start_extra_engines().expect("the others start");
+    assert_eq!((lazy.len(), lazy.needs_extra_engines()), (3, false));
+    let states = lazy.broadcast(&json!({ "cmd": "summary" })).expect("every engine's summary");
+    assert!(states.iter().all(|answer| answer["summary"] == edited["summary"]));
+    assert_eq!(power(&lazy, Some("Life"), Some(3)).nodes, power(&one, Some("Life"), Some(3)).nodes);
+    assert_eq!(power(&lazy, None, None).nodes, power(&one, None, None).nodes);
+
+    // Edits reach all three, and so do undo and redo: the engines that started later have the history too
+    let setting = json!({ "cmd": "config.set", "var": "enemyLevel", "value": 40 });
+    let next = lazy.edit(&setting).expect("a configuration edit");
+    assert_eq!(one.edit(&setting).expect("the same edit")["summary"], next["summary"]);
+    let undone = lazy.edit(&json!({ "cmd": "undo" })).expect("undo");
+    assert_eq!(undone["summary"], edited["summary"]);
+    assert_eq!(one.edit(&json!({ "cmd": "undo" })).expect("undo")["summary"], edited["summary"]);
+    assert_eq!(power(&lazy, Some("Life"), Some(3)).nodes, power(&one, Some("Life"), Some(3)).nodes);
+    assert_eq!(lazy.edit(&json!({ "cmd": "redo" })).expect("redo")["summary"], next["summary"]);
+    one.edit(&json!({ "cmd": "redo" })).expect("redo");
+    assert_eq!(power(&lazy, Some("Life"), Some(3)).nodes, power(&one, Some("Life"), Some(3)).nodes);
+
+    // Stopped, the pool is one engine that still works, and starts the others again, with the undo and redo
+    // of the edits so far
+    lazy.stop_extra_engines();
+    assert_eq!((lazy.len(), lazy.needs_extra_engines()), (1, true));
+    assert_eq!(lazy.request(0, &json!({ "cmd": "summary" })).expect("the summary")["summary"], next["summary"]);
+    lazy.start_extra_engines().expect("the others start again");
+    assert_eq!(lazy.len(), 3);
+    assert_eq!(power(&lazy, Some("Life"), Some(3)).nodes, power(&one, Some("Life"), Some(3)).nodes);
+    for engine in 0..3 {
+        assert_eq!(lazy.request(engine, &json!({ "cmd": "tree.state" })).expect("the state")["state"]["canRedo"], false);
+    }
+    assert_eq!(lazy.edit(&json!({ "cmd": "undo" })).expect("undo on three engines")["summary"], edited["summary"]);
 }

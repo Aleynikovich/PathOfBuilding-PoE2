@@ -10,7 +10,9 @@ export interface GameImgProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 
   fallback?: ReactNode;
 }
 
-/** Lazy and not draggable. A picture that fails shows the fallback and asks for new addresses (the game may have
+/** Loaded at once and decoded when drawn, not lazy and not async: a list that waits for a picture to be near the
+ *  screen, or decodes it off to the side, shows its cells empty first and fills them in while it scrolls. Not
+ *  draggable. A picture that fails shows the fallback and asks for new addresses (the game may have
  *  been patched); when they come, it tries again. */
 export function GameImg({ path, fallback = null, alt = "", onError, ...rest }: GameImgProps) {
   const art = useGameArt();
@@ -23,5 +25,5 @@ export function GameImg({ path, fallback = null, alt = "", onError, ...rest }: G
     art.refresh();
     onError?.(event);
   };
-  return <img {...rest} src={src} alt={alt} loading="lazy" decoding="async" draggable={false} onError={fail} />;
+  return <img {...rest} src={src} alt={alt} decoding="sync" draggable={false} onError={fail} />;
 }

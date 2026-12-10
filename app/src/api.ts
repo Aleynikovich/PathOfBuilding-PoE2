@@ -6,7 +6,12 @@ import { listen } from "@tauri-apps/api/event";
 
 export interface EngineStatus {
   state: "starting" | "ready" | "failed";
+  /** The engines running now: one until node power or gem power starts the others, and again after they stop. */
   engines: number;
+  /** The engines that run for node power and gem power. */
+  capacity: number;
+  /** The other engines are starting because node power or gem power asked for them. */
+  growing: boolean;
   pinned: boolean;
   bootMs: number;
   error: string | null;

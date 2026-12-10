@@ -31,17 +31,37 @@ jobs:
           set -eu
           shard_count=3
           shard="${{ matrix.shard }}"
+          # Upstream's own specs that are broken upstream. They still run, but a failure is a warning, not a
+          # failure, and a pass says the spec can come off this list. Never list the fork's specs here
+          # (TestEngine*, TestLiveSync*, TestSlopFix*). Add the cause next to each entry.
+          # - TestPowerReport_spec: CalcsTab's powerCacheKey reads env.radiusJewelList, which the spec's mock
+          #   lacks. Also fails on pure upstream dev since PathOfBuildingCommunity/PathOfBuilding-PoE2 f17b2ddb6
+          #   (2026-12-10).
+          known_broken="spec/System/TestPowerReport_spec.lua"
           index=0
           found=0
           for spec in $(find spec/System -name '*_spec.lua' | sort); do
             if [ $((index % shard_count)) -eq "$shard" ]; then
               found=1
               echo "::group::$spec"
-              if ! busted --lua=luajit "../$spec"; then
-                echo "::endgroup::"
-                exit 1
+              if busted --lua=luajit "../$spec"; then
+                passed=1
+              else
+                passed=0
               fi
               echo "::endgroup::"
+              case " $known_broken " in
+                *" $spec "*)
+                  if [ "$passed" -eq 1 ]; then
+                    echo "::notice::$spec is on the known-broken list in fork-tests.yml but passes now: take it off the list."
+                  else
+                    echo "::warning::$spec is on the known-broken list in fork-tests.yml (broken upstream) and failed; not failing the job."
+                  fi
+                  ;;
+                *)
+                  [ "$passed" -eq 1 ] || exit 1
+                  ;;
+              esac
             fi
             index=$((index + 1))
           done
