@@ -139,7 +139,7 @@ export function PowerPanel({ ranking, power, busy, startingEngines, error, stats
           {error ? (
             <span className="bad">{error}</span>
           ) : busy && power?.partial ? (
-            <span className="working"><span className="spinner" />{format.number(power.nodes.length)} nodes so far on {power.engines} {power.engines === 1 ? "engine" : "engines"}{startingEngines ? ", more starting" : ""}…</span>
+            <span className="working"><span className="spinner" />{power.nodes.length.toLocaleString("en-US")} nodes so far on {power.engines} {power.engines === 1 ? "engine" : "engines"}{startingEngines ? ", more starting" : ""}…</span>
           ) : busy ? (
             <span className="working"><span className="spinner" />{startingEngines ? "Calculating while the engines start…" : `Calculating${power ? "" : " on every core"}…`}</span>
           ) : power ? (
