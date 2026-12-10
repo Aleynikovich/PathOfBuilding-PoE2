@@ -188,7 +188,7 @@ impl Shared {
         status
     }
 
-    fn load(&self, name: String, path: Option<String>, xml: String) -> Result<Opened> {
+    pub(crate) fn load(&self, name: String, path: Option<String>, xml: String) -> Result<Opened> {
         let mut guard = lock(&self.session);
         let session = guard.as_mut().ok_or_else(not_ready)?;
         let began = Instant::now();
@@ -274,7 +274,7 @@ impl Shared {
     }
 
     /// An edit on every engine; answers with the build as it is afterwards.
-    fn edit_sheet(&self, request: &Value) -> Result<Edited> {
+    pub(crate) fn edit_sheet(&self, request: &Value) -> Result<Edited> {
         let mut guard = lock(&self.session);
         let session = guard.as_mut().ok_or_else(not_ready)?;
         if session.build.is_none() {
