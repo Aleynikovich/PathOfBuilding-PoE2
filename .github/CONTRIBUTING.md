@@ -15,7 +15,8 @@ rules in a form agents follow.
 | `app/gameart/` | Reads pictures, fonts and data tables from the player's Path of Exile 2 install | Rust |
 | `src/Ext/Engine/` | The requests the engines answer (tree, sheet, gems, undo, node power) | Lua |
 | `src/Ext/LiveSync/` | Live character sync and build history, in PoB's classic window | Lua |
-| `spec/System/TestEngine*`, `TestLiveSync*` | Specs for the two folders above | Lua (busted) |
+| `src/Ext/Fixes/` | The fork's own fixes to PoB's calculations and data, one per issue (made with the first fix) | Lua |
+| `spec/System/TestEngine*`, `TestLiveSync*`, `TestSlopFix*` | Specs for the three folders above | Lua (busted) |
 | everything else | Path of Building, as upstream has it | Lua |
 
 [app/README.md](../app/README.md) explains how the window and the engines work, and lists what isn't done yet.
@@ -27,10 +28,16 @@ Upstream is merged into `main` every night by `.github/workflows/fork-sync.yml`.
 - **Put new code in new files**, in the folders above. Upstream never touches them.
 - **Upstream files get small hooks only**: a line or two that calls into `src/Ext/`. Don't reformat or
   reorganise upstream code.
-- **Calculation and data fixes go to Path of Building**, not here: open the pull request at
-  [PathOfBuildingCommunity/PathOfBuilding-PoE2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2).
-  It arrives here the night after it's merged, and everyone using PoB gets it too. Their
-  [CONTRIBUTING.md](../CONTRIBUTING.md) covers that side.
+- **Wrong numbers are fixed here, once they're shown to be wrong.** Upstream doesn't take this fork's
+  reports, so the fork fixes calculation and data bugs itself. First open a Bug with the build code, the
+  number Path of Slop shows, the number the game shows (tooltip or character sheet, with a screenshot), and
+  where the code goes wrong. If the game shows no number for it, quote the skill or mod text and work out what
+  it should give. A maintainer checks the case on the issue before anyone writes the fix.
+- **The fix goes in `src/Ext/Fixes/`** where it can, otherwise as a few lines in the upstream file marked
+  `-- Path of Slop #<issue>`, so a conflict in the nightly merge is easy to spot. Never edit a data file
+  upstream generates (those that say so in their first lines, and `src/Data/ModCache.lua`): patch it from
+  `src/Ext/Fixes/` after it loads. Each fix gets a `TestSlopFix*` spec that fails without it, and comes out
+  again when upstream fixes the same thing.
 - Leave `manifest.xml` and the `dev` branch alone.
 
 ## Setting up
