@@ -79,10 +79,10 @@ const FOCUSABLE = "button:not([disabled]), input:not([disabled]), select:not([di
  */
 export function GemPicker({ socket, win, skills, summary, busy, startingEngines, revision, onChange, onClose, buildKey }: GemPickerProps) {
   const art = useGameArt();
-  // The pictures a cell only needs once the pointer is over it, or the gem is the one in the socket: loaded now, so
-  // that they don't pop in the first time they are drawn
+  // The pictures a cell only needs once the pointer is over it, or the gem is the one in the socket, and the selected
+  // tab's: loaded now, so that they don't pop in the first time they are drawn
   useEffect(() => {
-    holdPictures([UI_PICTURES["gc-square-glow"], UI_PICTURES["gc-square-search"], UI_PICTURES["gc-selected"], UI_PICTURES["gc-tab-glow"]].map((name) => art.ui(name)));
+    holdPictures([UI_PICTURES["gc-square-glow"], UI_PICTURES["gc-square-search"], UI_PICTURES["gc-selected"], UI_PICTURES["gc-tab-glow"], UI_PICTURES["gc-tab-on"], UI_PICTURES["gc-tab-all-on"]].map((name) => art.ui(name)));
   }, [art]);
   const { catalog, error: catalogError } = useCatalog(String(buildKey));
   const info = useMemo(() => socketInfo(skills, socket.group, socket.slot), [skills, socket.group, socket.slot]);

@@ -174,8 +174,9 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   icon; the 22 supports without are ones the game gives no icon. The map is cached with the pictures. A
   table that doesn't match its layout is refused, not guessed at. On the page, a picture (`GameImg`) is loaded
   when it is drawn and decoded when painted, not lazily and not off to the side, so a grid doesn't fill in
-  while it scrolls; a picture a pane only needs on hover (the gem picker's glow) is loaded when the pane opens
-  (`gameart/preload.ts`). Nothing is loaded at start, and nothing while the window is idle.
+  while it scrolls; a picture a pane only needs on hover or on a click (the gem picker's glow, its selected tab)
+  is loaded when the pane opens (`gameart/preload.ts`). Nothing is loaded at start, and nothing while the window
+  is idle.
 - Everything shown comes from the engines, which got requests for it. `src/Ext/Engine/Tree.lua`: `tree` (every
   node with position, text and artwork, the connections, what is allocated, how to reach the rest),
   `tree.alloc`, `tree.dealloc`, and `tree.preview` (what allocating or removing one node would change, for the
