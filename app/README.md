@@ -428,8 +428,8 @@ changed file is an error, never a crash.
 - A node power run can't be stopped. An edit made while one is running waits for it to finish.
 - Node power and the gem picker's rankings are split across engines. Item comparisons are not.
 - Uptimes are averaged over the options as they are set, one value per uptime per state, taken to hold
-  independently. Node power and gem rankings don't use them. An option picked from a list can't have one yet.
-  Saving the build in PoB's classic window drops them.
+  independently. Node power and gem rankings don't use them, and nor does the DPS beside each skill in the Skills
+  pane. An option picked from a list can't have one yet. Saving the build in PoB's classic window drops them.
 - Pinning is Windows only. LuaJIT and `lua-utf8` are built into the program on every platform, so nothing has
   to be installed; only the engine crate has been built and tested on Linux so far.
 - If upstream changes how PowerBuilder walks the tree, the slicing may stop matching. The spec catches
