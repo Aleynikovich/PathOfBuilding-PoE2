@@ -65,6 +65,12 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   Specs: `spec/System/TestEngineTree_spec.lua`, `spec/System/TestEngineSheet_spec.lua`,
   `spec/System/TestEngineGameArt_spec.lua`, `spec/System/TestEngineGems_spec.lua`, and
   `cargo test --release` in `app/`.
+- **Uptimes** (`src/Ext/Engine/Uptime.lua`, `app/engine/src/uptime.rs`, the window's Config pane). An option of
+  the Configuration tab can hold for part of the time: a ticked option for a percent, a number as a spread of
+  values. The window works the build out in each state on the engine pool, with PoB's own calculation, and
+  shows DPS and the other per-second numbers as the average weighted by the time each state holds, saying
+  which numbers are averaged. No new calculation. Saved in the build file in a `<SlopUptime>` section that
+  PoB's classic window skips. Spec: `spec/System/TestEngineUptime_spec.lua`.
 
 ## Running the tests locally
 
