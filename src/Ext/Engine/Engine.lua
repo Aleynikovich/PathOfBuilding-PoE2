@@ -23,8 +23,9 @@
 --   tree.dealloc { id }                     -> { summary, state }   deallocate a node and what hangs off it
 --   tree.undo, tree.redo                    -> { summary, state }
 --   undo, redo                              -> { summary, state }   one step back or forward through the edits to
---                                                              the tree, the skills and the configuration (Ext/Engine/
---                                                              Journal.lua); tree.undo and tree.redo are the same
+--                                                              the tree, the skills, the items and the configuration
+--                                                              (Ext/Engine/Journal.lua); tree.undo and tree.redo are
+--                                                              the same
 --   gems.catalog                            -> { gems, stats, stat }   every gem PoB knows; see Ext/Engine/Gems.lua
 --   gems.candidates { group, slot, kind?, stat?, level?, measure? }
 --                                           -> { kind, group, slot, current?, stat, measure, base, ids, canSupport }
@@ -37,6 +38,20 @@
 --   skills.setGem    { group | "new", slot, gemId, level? } -> { summary, state }   put a gem in a socket
 --   skills.gem       { group, slot, level?, quality?, enabled? } -> { summary, state }
 --   skills.removeGem { group, slot }                       -> { summary, state }
+--   gems.compare { group, slot, gemId }     -> { lines }       PoB's tooltip for a gem under the pointer in a gem box's
+--                                                              list: the gem and "Selecting this gem will give you:"
+--   skills.group  { group, label?, set1?, set2?, enabled?, fullDPS? } -> { summary, state }   a group's own boxes
+--   skills.newGroup                         -> { summary, state }   a new empty group, as PoB's "New" button
+--   skills.deleteGroup { group }            -> { summary, state }
+--   skills.deleteAll                        -> { summary, state }
+--   skills.options { sortByDPS?, sortStat?, defaultLevel?, defaultQuality?, showSupports?, showLegacy? }
+--                                           -> { summary, state }   the Gem Options box; see Ext/Engine/Groups.lua
+--   items.equip    { slot, item }           -> { summary, state }   an item (0: none) into a slot, as its dropdown
+--   items.activate { slot, on }             -> { summary, state }   a flask's or charm's Activate box
+--   items.weaponSet { set }                 -> { summary, state }   the Items tab's weapon set I or II
+--   items.tooltip  { item, slot }           -> the item as Sheet.Items gives a slot's, with PoB's tooltip for it in
+--                                                              that slot's dropdown: "Equipping this item in <slot>
+--                                                              will give you:"
 --   tree.preview { id }                     -> { preview }     what allocating (or deallocating) a node would
 --                                                              change, as PoB's tooltip says; changes nothing
 --   gc                                      -> { heapMB }      full garbage collection; send it while idle
@@ -52,6 +67,8 @@ local Sheet = LoadModule("Ext/Engine/Sheet")
 local GameArt = LoadModule("Ext/Engine/GameArt")
 local Gems = LoadModule("Ext/Engine/Gems")
 local Journal = LoadModule("Ext/Engine/Journal")
+local Groups = LoadModule("Ext/Engine/Groups")
+local Slots = LoadModule("Ext/Engine/Slots")
 
 local Engine = { NodePower = NodePower, Tree = Tree }
 
@@ -148,6 +165,9 @@ handlers["load"] = function(request)
 		launch.promptMsg = nil
 		error("PoB couldn't load the build: "..tostring(message), 0)
 	end
+	-- PoB takes the Items tab's first undo state while it loads the items, before the tree puts its jewels in their
+	-- sockets, so undoing the first item edit would take the jewels out. Take it again now that the build is whole.
+	build.itemsTab:ResetUndo()
 	Journal.Reset(build)
 	countGems()
 	return { summary = Engine.Summary() }
@@ -328,6 +348,70 @@ handlers["skills.removeGem"] = function(request)
 	requireBuild()
 	Gems.Remove(build, request.group, request.slot)
 	return edited()
+end
+
+-- Not an edit: the build stays as it is. The numbers are a calculation of the build with the gem in the socket
+handlers["gems.compare"] = function(request)
+	requireBuild()
+	local lines = Sheet.GemCompareTooltip(build, Gems.Compare(build, request))
+	if not lines then
+		error("PoB has no tooltip for the gem "..tostring(request.gemId), 0)
+	end
+	return { lines = lines }
+end
+
+handlers["skills.group"] = function(request)
+	requireBuild()
+	Groups.Edit(build, request.group, { label = request.label, set1 = request.set1, set2 = request.set2, enabled = request.enabled, fullDPS = request.fullDPS })
+	return edited()
+end
+
+handlers["skills.newGroup"] = function()
+	requireBuild()
+	Groups.New(build)
+	return edited()
+end
+
+handlers["skills.deleteGroup"] = function(request)
+	requireBuild()
+	Groups.Delete(build, request.group)
+	return edited()
+end
+
+handlers["skills.deleteAll"] = function()
+	requireBuild()
+	Groups.DeleteAll(build)
+	return edited()
+end
+
+handlers["skills.options"] = function(request)
+	requireBuild()
+	Groups.SetOptions(build, request)
+	return edited()
+end
+
+handlers["items.equip"] = function(request)
+	requireBuild()
+	Slots.Equip(build, request.slot, request.item)
+	return edited()
+end
+
+handlers["items.activate"] = function(request)
+	requireBuild()
+	Slots.Activate(build, request.slot, request.on)
+	return edited()
+end
+
+handlers["items.weaponSet"] = function(request)
+	requireBuild()
+	Slots.WeaponSet(build, request.set)
+	return edited()
+end
+
+-- Not an edit: the numbers are a calculation of the build with the item in the slot
+handlers["items.tooltip"] = function(request)
+	requireBuild()
+	return Sheet.ItemTooltip(build, request.item, request.slot)
 end
 
 handlers["sheet.state"] = function()
