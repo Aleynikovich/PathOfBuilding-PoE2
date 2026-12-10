@@ -1,4 +1,4 @@
-# Fork-only: builds and tests the Path of Slop window (app/) on Windows, and checks the licences of its
+# Fork-only: builds and tests the Path of Slop window (app/) on Windows and Linux, and checks the licences of its
 # Rust dependencies against app/deny.toml. The Lua side, src/Ext/ specs included, is tested by fork-tests.yml.
 name: App
 on:
@@ -16,13 +16,24 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-and-test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-latest, ubuntu-24.04 ]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: app
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      # Tauri 2's Linux prerequisites (WebKitGTK 4.1 for the window); no tray, so no appindicator
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev librsvg2-dev
       - name: Node
         uses: actions/setup-node@v4
         with:
@@ -40,7 +51,7 @@ jobs:
       # tsc --noEmit, then vite build: the Rust tests compile the window's dist/ into the program
       - name: Type check and bundle the window
         run: npm run build
-      # LuaJIT is built into the engine crate (needs the MSVC tools, which the runner has); the game-art tests skip themselves without a game
+      # LuaJIT is built into the engine crate (needs the MSVC tools on Windows and a C compiler on Linux, which the runners have); the game-art tests skip themselves without a game
       - name: Rust tests
         run: cargo test --release --locked --workspace
       # Not checked yet: the code isn't rustfmt-formatted. Turn this on after one `cargo fmt` commit.

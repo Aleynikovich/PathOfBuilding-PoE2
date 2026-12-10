@@ -1,10 +1,12 @@
 """Writes THIRD-PARTY-NOTICES.txt for a Path of Slop build.
 
-It lists every crate compiled into path-of-slop.exe for Windows and every npm package bundled into the window,
+It lists every crate compiled into the program for one target (Windows by default) and every npm package bundled into the window,
 each with its declared licence and the licence files it ships. Path of Building's own parts are in LICENSE.md,
 which goes into the build next to this file.
 
-    python app/tools/notices.py <output file>
+    python app/tools/notices.py <output file> [<target triple>]
+
+The target is x86_64-pc-windows-msvc (the default) or x86_64-unknown-linux-gnu.
 
 Run it after `npm ci` (it reads app/node_modules) with cargo on PATH.
 """
@@ -17,7 +19,7 @@ import sys
 
 APP = pathlib.Path(__file__).resolve().parent.parent
 PROGRAM = "path-of-slop"
-TARGET = "x86_64-pc-windows-msvc"
+DEFAULT_TARGET = "x86_64-pc-windows-msvc"
 LICENCE_FILE = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE|UNLICENSE|COPYRIGHT)", re.IGNORECASE)
 RULE = "-" * 100
 # Packages whose label we don't go by
@@ -25,11 +27,11 @@ LICENCE_READ_AS = {"oozextract": "labelled MIT; a port of ooz, so read as GPL-3.
 
 HEADER = f"""Path of Slop: third-party notices
 
-path-of-slop.exe is built from the libraries below, LuaJIT and luautf8 included. Path of Building's own code
+The path-of-slop program is built from the libraries below, LuaJIT and luautf8 included. Path of Building's own code
 and the parts it bundles (libcurl, fonts and so on) are listed in LICENSE.md.
 
 The program includes the oozextract crate, which unpacks the game's files. oozextract is labelled MIT, but it
-is a port of ooz, which is under the GNU General Public License, version 3 or later. So path-of-slop.exe as a
+is a port of ooz, which is under the GNU General Public License, version 3 or later. So the program as a
 whole is distributed under the GPL-3.0-or-later; its text is in GPL-3.0.txt. The source code of this build is
 the Path of Slop repository at the release's tag: https://github.com/Aleynikovich/path-of-slop
 """
@@ -62,9 +64,9 @@ def entry(name: str, version: str, licence: str, home: str, folder: pathlib.Path
     return "\n".join(lines)
 
 
-def crates() -> list[str]:
+def crates(target: str) -> list[str]:
     out = subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", TARGET],
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target],
         cwd=APP, capture_output=True, check=True,
     ).stdout
     meta = json.loads(out.decode("utf-8"))
@@ -108,9 +110,9 @@ def npm_packages() -> list[str]:
 
 
 def main() -> None:
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    rust, npm = crates(), npm_packages()
+    rust, npm = crates(sys.argv[2] if len(sys.argv) == 3 else DEFAULT_TARGET), npm_packages()
     text = "\n\n".join([HEADER, f"Rust crates ({len(rust)})", *rust, RULE, f"npm packages in the window ({len(npm)})", *npm]) + "\n"
     pathlib.Path(sys.argv[1]).write_text(text, encoding="utf-8", newline="\r\n")
     print(f"{sys.argv[1]}: {len(rust)} crates, {len(npm)} npm packages")
