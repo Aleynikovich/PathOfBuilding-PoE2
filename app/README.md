@@ -262,6 +262,46 @@ median of repeated runs in a pool that is already running.
 - The first run after starting is slower (0.7 s instead of 0.6 s) while LuaJIT warms up.
 - Every row gave exactly the same numbers as one engine.
 
+### Turning node power on
+
+The same PC, 2026-12-10, release builds, `witch61.xml`, game art cached. Other programs kept the CPU 13 to 25%
+busy throughout. Starting one engine, by phase:
+
+| Phase | One engine alone | Seven at once |
+|---|---|---|
+| Start the process | 3 to 6 ms | 3 to 6 ms each, all within 30 ms |
+| PoB's own start (`HeadlessWrapper.lua`, then `Engine.lua`) | 1.9 to 2.1 s | 2.2 to 3.1 s; 5 to 8 s while other programs are busy |
+| Load the build | 0.2 to 0.6 s | the same |
+| Repeat the edits made since | what each edit took on engine 0 (none in these runs) | the same |
+| Check it against engine 0 (`tree.state`, `summary`) | 55 to 135 ms | the same |
+| Node power, whole tree, offence/defence | 3.1 to 3.8 s on engine 0 alone | 0.6 to 0.7 s on 8 |
+
+- PoB's start is 0.3 s for `Modules/Main`, 0.5 s for its `OnInit` and 1.8 to 2.4 s for its first frame (the
+  Items tab alone 0.6 to 0.9 s). It reads 27 MB in 6,591 reads, all from the file cache.
+- Nothing makes the engines wait for each other: each one's CPU time equals its wall time, so none waits on a
+  lock, the disk or a pipe. Seven at once take longer because each needs more CPU, 2.8 to 3.3 s instead of
+  2.0 s: PoB's start, like its calculation, waits on memory and cache, which the cores share. Engines are pinned
+  to their core, so while other programs are busy an engine waits for its own core to be free.
+- Before, node power waited for the slowest engine, then checked the engines one after another (0.5 to 0.9 s
+  for seven), and only then started. Now engine 0 starts at once, and each engine joins when its own check is
+  done.
+
+In the window, from launch, three runs each (#14 is the build before this change):
+
+| | #14 | Now |
+|---|---|---|
+| Launch to engine 0 ready | 2.4, 2.5, 2.9 s | 2.2, 2.3, 2.4 s |
+| Open the build | 0.8, 0.8, 0.9 s | 0.9, 1.0, 1.6 s |
+| Power on to the first nodes in the list | 4.2, 4.4, 5.3 s | 0.3, 0.5, 0.7 s |
+| Power on to the full list | 4.2, 4.4, 5.3 s | 4.0, 4.0, 5.1 s |
+| New skill group (Power off) to the gem ranking | 3.6, 3.8, 4.0 s | 1.1, 1.3, 1.9 s |
+
+- The full list takes as long as before: it is done when the other engines are up, and they come up 3 to 5 s
+  after the click on this PC while engine 0 calculates beside them.
+- Engine 0 starts before the window is made, which brings it about 0.2 s earlier.
+- Memory: engine 0 with the build open, 0.45 GB (working set). All 8 engines after a node power run,
+  3.4 GB.
+
 ### A PC with more cores
 
 Intel Core i9-14900HX (24 cores: 8 with two threads and 16 with one, 32 threads), 32 GB, Linux, LuaJIT built
