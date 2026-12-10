@@ -1,5 +1,7 @@
 # Path of Slop
 
+![Path of Slop with a build open: stats, gear, the passive tree with node power marks, the best next nodes, calcs, configuration and skills side by side](SCREENSHOT_URL)
+
 A fork of [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) for Path of Exile 2
 with a new window on top: the whole build at a glance (stats, gear, tree, skills, calcs, configuration side by
 side), drawn with the game's own art, and node power worked out on every CPU core. The numbers are Path of
