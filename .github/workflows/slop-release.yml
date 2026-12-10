@@ -212,6 +212,10 @@ jobs:
           archive="PathOfSlop-$version-macos-arm64.zip"
           # ditto keeps what the signature and the program need (the executable bit, the bundle as it is)
           (cd dist && ditto -c -k --keepParent "Path of Slop" "$archive" && shasum -a 256 "$archive" > "$archive.sha256")
+          # The app as a tester unpacks it must still carry a whole signature
+          mkdir unpacked && ditto -x -k "dist/$archive" unpacked
+          codesign --verify --strict --verbose=2 "unpacked/Path of Slop/Path of Slop.app"
+          rm -rf unpacked
 
       # Starts the app as a user would (from Finder, so it must find PoB in the app itself) and takes a picture of the
       # screen. Only a check: the archive is kept whatever happens here.
