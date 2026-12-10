@@ -187,8 +187,8 @@ a share of the passive tree. The results are the same numbers PoB itself produce
 
 ## Engines on demand
 
-Every engine is a whole copy of PoB, so engines cost memory: about 0.15 GB of Lua memory each on the PCs below,
-and the process around it is bigger (issue #7 looks into that). The window keeps that low while you aren't asking for node power or gem power:
+Every engine is a whole copy of PoB, so engines cost memory: about 0.15 GB of live Lua data each, and 0.3 GB
+for the process around it (see "Memory per engine" below). The window keeps that low while you aren't asking for node power or gem power:
 
 - One engine, engine 0, runs from the start. It serves the build, its stats, the calcs, the tree and every
   tooltip.
@@ -237,6 +237,8 @@ app\target\release\pob-engine.exe power <build.xml> --stat CombinedDPS
 - `--sort power` ranks by the single best node instead of the best gain per point.
 - `--json` prints every node instead of a table.
 - `pob-engine bench <build.xml>` times node power with different numbers of engines.
+- `pob-engine mem <build.xml>` prints what each engine process uses, as the system counts it, next to the
+  Lua heap (see "Memory per engine").
 - `pob-engine ask <build.xml> <request>...` sends JSON requests to one engine and prints the answers, for
   working on the engine: `pob-engine ask build.xml "{\"cmd\":\"tree.state\"}"`.
 - `pob-engine --help` lists the rest.
@@ -288,8 +290,81 @@ What decides the speed, each measured:
   processes, 0.62 s. Engines in one process compete for that process's memory bookkeeping.
 - **Garbage collection while idle.** One whole-tree run produces about 560 MB of garbage. The pool tells
   the engines to collect it after a run, while nobody waits, so the collector doesn't step in during the next.
+  (Memory: during a run the engine also collects whenever its heap grew by 128 MB; see "Memory per engine".)
 - **It doesn't scale to 8 times.** With all 8 cores busy each engine runs at about 60% of its solo speed:
   PoB's calculation is limited by memory and cache, which the cores share.
+
+### Memory per engine
+
+`pob-engine mem <build.xml> [--engines N]` starts N engines (default 1), loads the build, runs node power
+twice and prints, for engine 0 (and the total over all engines), the memory after each step. It is the same
+on every system; only the name of the number differs, because each system counts memory its own way:
+
+| Column | Linux | Windows | macOS |
+|---|---|---|---|
+| private | `Private_Dirty` (`/proc/self/smaps_rollup`) | `PrivateUsage` (`GetProcessMemoryInfo`) | `phys_footprint` (`proc_pid_rusage`) |
+| resident | `Rss` | working set | resident size |
+| pss | `Pss`: resident with each shared page split between the processes that map it | | |
+
+"Private" is memory only that process holds: it is what the PC gets back when the engine stops, and the number to add up over engines.
+"Resident" also counts the shared libraries, which several processes map once, so it is what Task Manager's
+Working set shows and it is higher. "Lua heap" is `collectgarbage("count")` inside the engine. The Windows and macOS
+readers are written the same way but have only been run on Linux so far.
+
+Linux, i9-14900HX, release build, `witch61.xml`, 2026-12-10, MB for engine 0. The run is the whole tree in one
+engine (`--engines 1`), where one engine has all the garbage; with 8 engines each has an eighth.
+The collection is the one the pool asks for after every run (`idle_gc`):
+
+| Point | Lua heap | Private, before | Private, after | Resident, after |
+|---|---|---|---|---|
+| Started, no build | 305 / 192 | 341 | 248 | 252 |
+| Build loaded | 339 / 226 | 372 | 253 | 257 |
+| Node power run, 1 engine | 667 / 308 | 728 | 389 | 392 |
+| ...and the collection | 156 / 155 | 725 | 387 | 390 |
+| Second run and collection | 156 / 156 | 754 | 388 | 391 |
+| With 8 engines, after a run and the collection, one engine | 155 / 154 | 440 | 290 | 293 |
+| With 8 engines, all together | 1235 / 1232 | 3537 | 2186 | 2216 |
+
+(Lua heap: before / after. Before is the state of PR #14.) So the Lua data is 155 MB and always was; the rest
+was other things:
+
+- **The collector let garbage pile up, and the process kept it.** An engine returns nothing to the system
+  after it has used it. Booting PoB made 150 MB of garbage on top of 150 MB of live data, because
+  `Launch.lua` asks the collector to wait until the heap is four times what is alive. And a node power run
+  makes about 560 MB of garbage which LuaJIT's collector does not catch up with while compiled code runs: the heap
+  reached 670 MB whatever pause and step settings were tried (they only work on code the interpreter runs).
+  This was most of the difference between the Lua heap (156 MB after collecting) and the process (330 to
+  750 MB). The fix is in Lua: the boot collects more often (`Boot.lua`, `BOOT_GC_PAUSE`), and node power
+  collects every time the heap has grown by 128 MB, between two nodes (`NodePower.lua`). The numbers are
+  unchanged (the same nodes and powers as before for the combined view, Life and FullDPS, with 1 and 8
+  engines). Starting 8 engines takes the same time. One whole-tree run in one engine takes 0.4 s longer
+  (3.2 s to 3.6 s) for its four collections; 8 engines take the same time as before (0.55 s median).
+- **Freed memory the allocator keeps.** After the heap shrinks again the process stays as big as its peak:
+  LuaJIT's own allocator only gives back whole mappings. Linux's own `malloc` with `malloc_trim` after
+  each collection did give it back (290 to 215 MB per engine after a run) but made node power 20% slower
+  (0.69 s against 0.57 s with 8 engines), so it is not used. What is left after this change is this: the
+  engine peaks at about 130 MB over its live data and keeps that.
+- **The shared libraries of the window's program.** In the window an engine is the window's own program started
+  again, so it maps WebKitGTK, GTK and the graphics driver too. Measured with the same engine, run by the window
+  program instead of `pob-engine`: 70 MB more resident (54 MB of it shared libraries, the same pages in all
+  engines) and 16 MB more private (relocations of those libraries). On this PC the biggest of them in `smaps` are
+  the NVIDIA driver's `libnvidia-gpucomp` (22 MB) and `libwebkit2gtk` (10 MB). Over 8 engines that is about 130 MB of real
+  memory and 560 MB of what a task manager lists. A small worker program next to the window would take it away;
+  that means shipping a second program, so it is not done yet.
+- **Machine code and things PoB loads but the engine doesn't use**: not a cause. LuaJIT's machine code is
+  under 10 MB (the one `r-xp` mapping that isn't a library). The other big mappings are all the Lua heap.
+- **Windows' 0.13 GB per engine** in "Measured" above was measured before LuaJIT was built in, and it is not
+  written down which number it was (probably Task Manager). It cannot be compared with these; the Windows
+  run below replaces it.
+
+To measure on Windows (not done yet; run it from `app/` and add the table here):
+
+```
+cargo build --release
+target\release\pob-engine.exe mem ..\spec\System\fixtures\Engine\witch61.xml --engines 8
+```
+
+The "private" column is `PrivateUsage`. For comparison with the old numbers, `--engines 1` gives one engine's whole-tree run.
 
 ## How it works
 
@@ -299,7 +374,7 @@ Lua side (`src/Ext/Engine/`, runs inside each engine):
   tells PoB the real size of each image, which PoB's layout of the tree's connections depends on.
 - `Engine.lua` answers JSON requests: `load` a build's XML, `summary`, `save`, `power.plan`, `power.run`,
   `power.stats`, `tree`, the tree edits and `tree.preview`, `sheet` and its edits (`skills.main`,
-  `config.set`, the gem edits), `undo` and `redo`, the `gems.` requests, the `gameart.` requests, `gc`. The
+  `config.set`, the gem edits), `undo` and `redo`, the `gems.` requests, the `gameart.` requests, `gc`, `mem`. The
   list is at the top of the file.
 - `Tree.lua` gives the passive tree as plain data, with the artwork PoB draws each part with and where, and
   makes the edits, with upstream's `PassiveSpec` doing the allocating, so the rules are PoB's. It also works
