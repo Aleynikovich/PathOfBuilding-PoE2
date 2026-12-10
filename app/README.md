@@ -357,14 +357,24 @@ was other things:
   written down which number it was (probably Task Manager). It cannot be compared with these; the Windows
   run below replaces it.
 
-To measure on Windows (not done yet; run it from `app/` and add the table here):
+Measured on Windows 11, `pob-engine.exe mem ..\spec\System\fixtures\Engine\witch61.xml`, release build with the
+built-in LuaJIT. "Private" is `PrivateUsage` (`K32GetProcessMemoryInfo`), "resident" is the working set. Both match
+what `Get-Process` shows for the engine processes (`PrivateMemorySize64`, `WorkingSet64`) during the run: 255 to
+283 MB each with 8 engines, 383 and 386 MB with one. In MB, engine 0 (and the sum of all engines):
 
-```
-cargo build --release
-target\release\pob-engine.exe mem ..\spec\System\fixtures\Engine\witch61.xml --engines 8
-```
+| after | Lua heap | private | resident |
+| --- | --- | --- | --- |
+| start, no build loaded | 206 (1575) | 244 (1962) | 247 (1988) |
+| the build loaded | 174 (1569) | 259 (2032) | 263 (2057) |
+| a node power run | 251 (1974) | 278 (2195) | 281 (2221) |
+| and the collection | 154 (1230) | 276 (2173) | 279 (2200) |
+| a second run and collection | 154 (1230) | 276 (2174) | 279 (2201) |
 
-The "private" column is `PrivateUsage`. For comparison with the old numbers, `--engines 1` gives one engine's whole-tree run.
+With `--engines 1` (one engine, the whole-tree run): private 248, 251, 385, 382, 383 MB for the same five rows;
+resident 251, 254, 388, 385, 386 MB.
+
+Private memory does not go down after the collection on Windows (276 MB, Lua heap 154 MB): the heap is freed
+inside LuaJIT but the process keeps the pages. Eight engines cost about 2.2 GB private.
 
 ## How it works
 
