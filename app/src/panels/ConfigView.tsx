@@ -69,7 +69,7 @@ function Option({ option, onSet, uptime, onUptime }: { option: ConfigOption; onS
         {timed && (
           <button
             type="button"
-            className={uptime ? "uptime-badge set" : "uptime-badge"}
+            className={uptime ? "uptime-badge has-uptime" : "uptime-badge"}
             title={uptime ? `Uptime: ${uptimeText(uptime)}. The per-second numbers are averaged over it.` : option.kind === "check" ? "Set how much of the time this holds" : "Spread this over several values, each for part of the time"}
             aria-expanded={editing}
             onClick={(event) => {
@@ -117,7 +117,7 @@ export function ConfigView({ sections, onSet, uptimes, onUptime }: Props) {
         <button className={changedOnly ? "btn on" : "btn"} aria-pressed={changedOnly} disabled={changed === 0 && !changedOnly} onClick={() => setChangedOnly(!changedOnly)}>
           Changed · {changed}
         </button>
-        <span className={uptimes.length > 0 ? "config-uptimes set" : "config-uptimes"}>
+        <span className={uptimes.length > 0 ? "config-uptimes has-uptime" : "config-uptimes"}>
           {uptimes.length > 0 ? `Uptimes on ${uptimes.length} option${uptimes.length === 1 ? "" : "s"}: the Stats and Calcs panes average over them` : "Point at an option and click its % to set how much of the time it holds"}
         </span>
       </div>

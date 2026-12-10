@@ -44,7 +44,7 @@
   color: var(--text);
 }
 
-.uptime-badge.set {
+.uptime-badge.has-uptime {
   border-color: #6f5a36;
   color: var(--gold-bright);
   opacity: 1;
@@ -91,6 +91,12 @@
   color: var(--bad);
 }
 
+/* In a narrow pane the hint goes under the filter instead of over it */
+.config-bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
 .config-uptimes {
   align-self: center;
   margin-left: auto;
@@ -98,7 +104,7 @@
   font-size: 11.5px;
 }
 
-.config-uptimes.set {
+.config-uptimes.has-uptime {
   color: var(--gold-bright);
 }
 
@@ -141,7 +147,7 @@
 }
 
 /* A number that differs from PoB's own because it is averaged over the uptimes */
-.sheet-row.weighted span:last-child::before,
+.sheet-row.weighted > span:last-child::before,
 .calc-row.weighted .calc-row-value::before,
 .calc-extra.weighted::before {
   content: "≈ ";
