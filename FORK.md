@@ -25,6 +25,11 @@ pull requests"), without force pushes or deletion. Repository admins and deploy 
 with a deploy key for that reason: its private half is the secret `SYNC_DEPLOY_KEY` (see the top of
 `fork-sync.yml`).
 
+The tests run through `fork-tests.yml`, which keeps a short `known_broken` list of upstream's own specs that
+fail upstream too. They still run: a failure is a warning, and a pass prints a notice to take the spec off the
+list. Only upstream's specs may go on it, never the fork's own (`TestEngine*`, `TestLiveSync*`, `TestSlopFix*`), and the cause
+goes in a comment beside the entry.
+
 Manual sync:
 
 ```
@@ -89,20 +94,26 @@ Leave out the spec path to run the whole suite (slow), or loop over `spec/System
 ## CI
 
 - `fork-tests.yml`: all Lua specs (upstream's and the fork's), on pushes and pull requests to `main`.
-- `slop-app.yml`: the window on Windows (type check, bundle, `cargo test --release`) and `cargo deny check
+- `slop-app.yml`: the window on Windows and Ubuntu 24.04 (type check, bundle, `cargo test --release`) and `cargo deny check
   licenses` against `app/deny.toml`, when `app/` or `src/Ext/` changes.
 - Upstream's own workflows are switched off in this repository, except "Run Tests" and "Spell Checker", which
   only run when the nightly sync updates `dev`.
 
 ## Releases
 
-Push a tag `slop-vX.Y.Z` (never `vX.Y.Z`: those are upstream's). `slop-release.yml` builds
-`path-of-slop.exe`, puts it in a folder with `src/`, `runtime/lua/` (PoB's pure-Lua modules; LuaJIT and lua-utf8 are inside the exe),
-`manifest.xml`, `LICENSE.md`, `THIRD-PARTY-NOTICES.txt` (from `app/tools/notices.py`) and `GPL-3.0.txt`,
-zips it and makes a draft release. It becomes public when the draft is published. Run the workflow by hand to
-get the zip as a workflow artifact instead.
+Push a tag `slop-vX.Y.Z` (never `vX.Y.Z`: those are upstream's). `slop-release.yml` builds the program twice and
+puts each build in a folder with `src/`, `runtime/lua/` (PoB's pure-Lua modules; LuaJIT and lua-utf8 are inside
+the program), `manifest.xml`, `LICENSE.md`, `THIRD-PARTY-NOTICES.txt` (from `app/tools/notices.py`, for that
+build's own target) and `GPL-3.0.txt`:
 
-Only the new window is in the zip. PoB's classic window with LiveSync runs from a clone: LiveSync logs in with
+- Windows: `path-of-slop.exe`, zipped as `PathOfSlop-<version>-win64.zip`.
+- Linux (Ubuntu 24.04, x86_64): `path-of-slop`, packed as `PathOfSlop-<version>-linux-x86_64.tar.gz`. It needs the
+  system's WebKitGTK 4.1: `sudo apt install libwebkit2gtk-4.1-0`.
+
+Both go into one draft release. It becomes public when the draft is published. Run the workflow by hand to get the
+archives as workflow artifacts instead.
+
+Only the new window is in the archives. PoB's classic window with LiveSync runs from a clone: LiveSync logs in with
 PoB's own OAuth client id (`pob`), which shouldn't be handed out in builds.
 
 ## Licences

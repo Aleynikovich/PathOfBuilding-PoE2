@@ -57,6 +57,12 @@ fn several_engines_give_the_numbers_of_one() {
 
     // The engines stay usable: idle collection, then the same answer again
     assert!(three.collect_garbage().expect("garbage collection") > 100.0);
+    // Memory as the system counts it, one entry per engine process, next to the Lua heap
+    let memory = three.memory().expect("each engine's memory");
+    assert_eq!(memory.len(), 3);
+    assert!(memory.iter().all(|engine| engine.heap_mb > 50.0 && engine.private_mb >= engine.heap_mb && engine.resident_mb >= engine.private_mb * 0.9));
+    assert!(memory[0].pid != memory[1].pid && memory[1].pid != memory[2].pid);
+    assert!(one.memory().is_err(), "engines that are threads can't be told apart");
     assert_eq!(power(&three, Some("Life"), Some(3)).nodes, power(&one, Some("Life"), Some(3)).nodes);
 
     // An edit reaches every engine: the pool then gives the numbers of one engine with the same edit

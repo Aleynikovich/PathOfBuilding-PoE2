@@ -373,6 +373,17 @@ struct SliceAnswer {
     power_max: PowerMax,
 }
 
+/// One engine process's memory in MB. `private_mb` is Private_Dirty on Linux, PrivateUsage on Windows and
+/// phys_footprint on macOS; `resident_mb` is the resident set (the working set on Windows).
+#[derive(Debug, Clone, Copy)]
+pub struct EngineMemory {
+    pub pid: u32,
+    pub heap_mb: f64,
+    pub private_mb: f64,
+    pub resident_mb: f64,
+    pub proportional_mb: Option<f64>,
+}
+
 pub struct Pool {
     workers: Vec<Worker>,
     boot_time: Duration,
@@ -745,6 +756,30 @@ impl Pool {
             rows,
             timing: PowerTiming { plan: plan_time, run: run_time, engines: engine_times },
         })
+    }
+
+    /// What each engine process uses, as the system counts it, next to its Lua heap. Needs engines that are
+    /// processes (not threads of this one).
+    pub fn memory(&self) -> Result<Vec<EngineMemory>> {
+        if matches!(self.backend, Backend::Threads) {
+            return Err(Error::new("engines that are threads share one process, so their memory can't be told apart: leave out --in-process"));
+        }
+        let answers = self.broadcast(&json!({ "cmd": "proc.mem" }))?;
+        answers
+            .into_iter()
+            .enumerate()
+            .map(|(engine, answer)| {
+                let memory = &answer["memory"];
+                let number = |name: &str| memory[name].as_f64().ok_or_else(|| Error::new(format!("engine {engine} didn't say its {name}")));
+                Ok(EngineMemory {
+                    pid: answer["pid"].as_u64().unwrap_or(0) as u32,
+                    heap_mb: answer["heapMB"].as_f64().unwrap_or(0.0),
+                    private_mb: number("private_mb")?,
+                    resident_mb: number("resident_mb")?,
+                    proportional_mb: memory["proportional_mb"].as_f64(),
+                })
+            })
+            .collect()
     }
 
     /// Collects garbage in every engine and waits. Returns the engines' Lua memory in MB.

@@ -20,7 +20,7 @@
  *                      address at once with art.ui(name). The ones look/*.css uses are CSS variables already,
  *                      `var(--ui-plaque)`: the list is UI_PICTURES in ./pictures.ts.
  *
- * Draw a picture with <GameImg path={...} fallback={<span>{name}</span>} className="item" />: lazy, not draggable,
+ * Draw a picture with <GameImg path={...} fallback={<span>{name}</span>} className="item" />: loaded at once, not draggable,
  * the fallback without art or when the picture fails, and after a failure it asks for new addresses (they change
  * when the game is patched while the app runs). A picture in CSS goes through a variable set on the element, e.g.
  * style={{ "--icon": cssUrl(art.url(gem.icon)) } as CSSProperties}; always set it (cssUrl gives `none` for null),

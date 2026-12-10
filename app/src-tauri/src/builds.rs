@@ -246,8 +246,10 @@ mod tests {
         assert_eq!(saved, dir.join("My plan.xml"));
         assert_eq!(read_file(&saved).unwrap(), ("My plan".to_string(), XML.to_string()));
         // Saving again replaces the file and leaves nothing else behind
-        assert_eq!(write_file(&dir.join("My plan.XML"), XML).unwrap(), dir.join("My plan.XML"));
+        assert_eq!(write_file(&dir.join("My plan.xml"), XML).unwrap(), dir.join("My plan.xml"));
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        // A name that ends in .xml in any case keeps it (on Linux "My plan.XML" is then a second file)
+        assert_eq!(write_file(&dir.join("Other.XML"), XML).unwrap(), dir.join("Other.XML"));
         assert!(write_file(&dir.join("no such folder").join("x.xml"), XML).unwrap_err().to_string().contains("can't write"));
         fs::remove_dir_all(&dir).unwrap();
     }

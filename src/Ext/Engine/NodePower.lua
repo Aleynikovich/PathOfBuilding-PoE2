@@ -5,7 +5,8 @@
 -- work out a share of the passive tree at the same time.
 --
 -- The calculation itself is upstream's CalcsTab:PowerBuilder, unchanged: a slice only hides the other nodes from
--- it. The numbers are therefore PoB's own. spec/System/TestEngineNodePower_spec.lua checks that.
+-- it. PowerBuilder only queues the whole-path calculations (upstream shows them lazily in the power report), so
+-- each slice also runs upstream's CalcsTab:PathPowerBuilder to the end. The numbers are therefore PoB's own. spec/System/TestEngineNodePower_spec.lua checks that.
 --
 local m_max = math.max
 local t_insert = table.insert
@@ -14,6 +15,37 @@ local t_sort = table.sort
 local NodePower = { }
 
 NodePower.MAX_FIELDS = { "singleStat", "offence", "offencePerPoint", "defence", "defencePerPoint" }
+
+-- A whole-tree run makes about 560 MB of garbage in one engine, and LuaJIT's collector doesn't keep up with compiled
+-- code that allocates this fast: the heap grows to about four times what is alive. An engine process never gives
+-- that memory back to the system, so each engine would stay that big. Instead the run is driven from here: it
+-- collects whenever the heap has grown by this much since the last collection. At 128 MB a run costs 4 collections
+-- (about 0.1 s each) and an engine peaks 0.4 GB instead of 0.77 GB; smaller slices (more engines) rarely reach it.
+NodePower.GARBAGE_LIMIT_MB = 128
+
+-- Runs a PoB builder coroutine (PowerBuilder) to its end, collecting garbage between its steps as above.
+-- PoB's builders yield when GetTime says 100 ms have gone by; headless, the clock doesn't move, so they would never
+-- yield and there would be no step to collect between. A clock that moves on at every call makes them yield after
+-- every node. The clock is only replaced for the length of the run.
+local function runBuilder(builder, ...)
+	local realGetTime, now = GetTime, 0
+	GetTime = function()
+		now = now + 101
+		return now
+	end
+	local limit = NodePower.GARBAGE_LIMIT_MB * 1024
+	local ceiling = collectgarbage("count") + limit
+	local ok, err = true, nil
+	while ok and coroutine.status(builder) ~= "dead" do
+		ok, err = coroutine.resume(builder, ...)
+		if collectgarbage("count") > ceiling then
+			collectgarbage("collect")
+			ceiling = collectgarbage("count") + limit
+		end
+	end
+	GetTime = realGetTime
+	return ok, err
+end
 
 -- Node ids are numbers, but sort mixed types anyway, numbers first
 local function idLess(a, b)
@@ -118,6 +150,8 @@ function NodePower.RunSlice(build, ids, opts)
 
 	local savedStat, savedDepth, savedMax = calcsTab.powerStat, calcsTab.nodePowerMaxDepth, calcsTab.powerMax
 	local savedInit, savedCluster = calcsTab.powerBuilderInitialized, spec.tree.clusterNodeMap
+	local savedQueue = calcsTab.pathPowerQueue
+	calcsTab.pathPowerQueue = nil
 	calcsTab.powerStat = NodePower.FindStat(opts.stat)
 	calcsTab.nodePowerMaxDepth = opts.maxDepth
 	calcsTab.powerMax = nil
@@ -128,9 +162,10 @@ function NodePower.RunSlice(build, ids, opts)
 
 	-- PowerBuilder yields when it runs inside a coroutine, so give it one and run it to the end
 	local builder = coroutine.create(calcsTab.PowerBuilder)
-	local ok, err = true, nil
-	while ok and coroutine.status(builder) ~= "dead" do
-		ok, err = coroutine.resume(builder, calcsTab)
+	local ok, err = runBuilder(builder, calcsTab)
+	-- The queued path calculations only read the queue, not the tree, so they can run after PowerBuilder
+	if ok and calcsTab.pathPowerQueue then
+		ok, err = runBuilder(coroutine.create(calcsTab.PathPowerBuilder), calcsTab)
 	end
 	local powerMax = calcsTab.powerMax
 
@@ -138,6 +173,7 @@ function NodePower.RunSlice(build, ids, opts)
 	spec.tree.clusterNodeMap = savedCluster
 	calcsTab.powerStat, calcsTab.nodePowerMaxDepth, calcsTab.powerMax = savedStat, savedDepth, savedMax
 	calcsTab.powerBuilderInitialized = savedInit
+	calcsTab.pathPowerQueue = savedQueue
 	if not ok then
 		error(err, 0)
 	end
