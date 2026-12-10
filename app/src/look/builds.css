@@ -400,3 +400,17 @@
 .cb-note { margin-left: auto; padding-left: 12px; color: var(--faint); font-size: 11px; }
 .cb-wait { padding: 4px 12px; color: var(--faint); }
 .cb-scrim { z-index: 1; }
+
+/* Narrower windows (down to the smallest, 1100 px): the portrait and the word "Level" go first, then the − and +
+   (the arrow keys step the level in its box) and the engines' text, leaving their dot */
+@media (max-width: 1399px) {
+  .charbar .cb-portrait.small,
+  .charbar .cb-label { display: none; }
+  .topbar-build:has(.charbar) strong { max-width: 140px; }
+}
+@media (max-width: 1279px) {
+  .charbar .cb-step { display: none; }
+  .topbar:has(.charbar) .engines { font-size: 0; }
+  .topbar:has(.charbar) .engines .dot { margin-right: 0; }
+  .topbar-build:has(.charbar) strong { max-width: 120px; }
+}

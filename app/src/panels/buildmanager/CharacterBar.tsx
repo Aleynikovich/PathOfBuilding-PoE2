@@ -120,7 +120,7 @@ export function CharacterBar({ summary, busy, ask, change, onProblem }: Props) {
   return (
     <div className="charbar">
       <Portrait className={summary.className} ascendancy={summary.ascendancy} size="small" />
-      <div className="cb-level" title="Character level. Auto: PoB works it out from the passive points spent; typing a level or + and − set it (Manual)">
+      <div className="cb-level" title="Character level. Auto: PoB works it out from the passive points spent; typing a level, the arrow keys or + and − set it (Manual)">
         <span className="cb-label">Level</span>
         <button className="cb-step" disabled={busy || level <= 1} onClick={() => step(-1)} aria-label="One level down">−</button>
         <input
@@ -132,6 +132,11 @@ export function CharacterBar({ summary, busy, ask, change, onProblem }: Props) {
           onBlur={commitTyped}
           onKeyDown={(event) => {
             if (event.key === "Enter") commitTyped();
+            // The arrow keys do what − and + do (narrow windows don't show those)
+            if ((event.key === "ArrowUp" || event.key === "ArrowDown") && typed === null && !busy) {
+              event.preventDefault();
+              step(event.key === "ArrowUp" ? 1 : -1);
+            }
             if (event.key === "Escape") {
               setTyped(null);
               event.stopPropagation();
