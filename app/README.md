@@ -98,6 +98,19 @@ What it does today:
   build without equipping it, shared, or deleted. Undo takes any of it back. The shared items are the ones in
   PoB's own `Settings.xml` (in `Documents/Path of Building (PoE2)/`, or PoB's own folder when only that one
   has settings), so PoB's window has the same ones.
+- **Item viewer**: PoB's item viewer (the right half of its Items tab) and its windows, in a window of the game's
+  look over the app. "Craft item…" in the Stash's build tab opens PoB's Craft Item window (rarity, name, type, and
+  the base with its tooltip); "Create custom…" opens PoB's text window, which reads an item's text with PoB's
+  parser; Ctrl+V anywhere outside a text field does the same with an item copied in the game (Ctrl+C on it there).
+  "Edit…" on the item shown in the Gear pane, or on an item picked up in the Stash, opens that item. With an item
+  in it, the window has PoB's controls on the left, part by part: variants, rune sockets, Anoint… and Corrupt…,
+  quality, catalyst, runes (with their pictures), the affixes of a crafted item with each one's tier and roll,
+  custom modifiers (Add modifier…, Remove) and the rolls of the other lines. On the right is PoB's tooltip for the
+  item, with what equipping it in each slot would change; a click on a line switches it off and on, as in PoB. A
+  list shows PoB's tooltip for the choice under the pointer (an affix: what adding it would give; a base: the
+  base). The lines PoB can't read are listed under the tooltip: they count for nothing. "Add to build" (or "Save"
+  for an item of the build, which puts it back in its place) and "Equip in …" are one edit each, undone with the
+  others. "Edit text…" opens PoB's text window for the item.
 - **Skills**: each skill group is a row in the style of the game's Skills panel: the skill's icon, level and
   quality, and the support gems in their sockets with the game's art. The main skill shows its DPS; "Set main"
   on another group makes it the main skill, and the sidebar and node power follow. A click on a socket opens
@@ -169,7 +182,8 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   textures already); `tree/model.ts` ranks the nodes; `panels/` is everything around the tree, one file for
   each pane, with the larger ones also having a folder (`GearPane.tsx` with `panels/gear/`, `SkillsView.tsx`
   with `panels/skills/`, `GemPicker.tsx` with `panels/gempicker/`, `StashPane.tsx` with `panels/stash/`, where
-  `model.ts` holds the Stash's lists and choices apart from how they are drawn); `text/PobText.tsx` colours text that
+  `model.ts` holds the Stash's lists and choices apart from how they are drawn; `Workbench.tsx`, the item viewer,
+  with `panels/bench/`); `text/PobText.tsx` colours text that
   carries PoB's colour codes. `gameart/` is the provider every pane gets pictures from: it asks the program
   for the art once the engines are ready, injects one style per window (the Fontin fonts and the interface
   pictures as CSS variables), and switches every pane to its text look when there is no game. `look/` holds
@@ -213,7 +227,12 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   `src/Ext/Engine/Items.lua`: the Stash's lists `items.list`, `items.catalog`, `items.db`, `items.power`, the
   tooltip `items.tooltip`, the edits `items.add`, `items.equip`, `items.delete`, `items.sort`, and the shared
   items `items.shared`, `items.share`, `items.unshare`; they run the Items tab's own controls (its lists, their
-  filters and buttons, a drop on a slot, Ctrl+click). `undo` and `redo` go
+  filters and buttons, a drop on a slot, Ctrl+click). The item viewer is `items.bench`, and `items.keep` puts its
+  item in the build: the engine keeps nothing between two of its requests. The window holds the item as its text
+  (PoB's `Item:BuildRaw`, which keeps a crafted item's affixes and rolls) and sends it with each request; the engine
+  puts it in the Items tab's viewer, does the one thing asked with the viewer's own controls or one of PoB's windows
+  over it (Craft Item, the text window, Add Modifier, Anoint, Corrupt; what was done in the open window is sent
+  again each time), and answers with the item's text, its controls and its tooltip. `undo` and `redo` go
   through one journal of the edits to the tree, the gems, the items and the configuration
   (`src/Ext/Engine/Journal.lua`). And `save`. A change goes to every engine that runs, so they keep holding the
   same build and nothing is loaded again; after each change the window takes the summary, the tree state and the
@@ -412,6 +431,11 @@ changed file is an error, never a crash.
   a stat equals PoB's unique list, tooltips equal PoB's, adding, equipping (into a slot and with Ctrl+click),
   deleting and sorting do what PoB's Items tab does and are undone and redone in order, and shared items are
   read and written in a `Settings.xml` that PoB reads, with the rest of the file kept.
+- `spec/System/TestEngineCraft_spec.lua` (same): the item viewer makes the item PoB's own Craft Item window and
+  affix lists make, reads an item's text and a game paste as PoB does and lists the lines it can't read, opens an
+  item of the build and changes it, adds modifiers, anoints and corrupts, moves rolls, refuses what it can't do and
+  leaves PoB's Items tab as it was; keeping an item adds or equips it, undo and redo take it back, and a saved
+  build has the crafted item as PoB writes it.
 - `cargo test --release` in `app/` (Windows; CI runs it, `.github/workflows/slop-app.yml`): three engine
   processes give the numbers of one engine, over real pipes, also after an edit; engines started later give
   the numbers of one engine too, after edits, undo and redo, and after stopping and starting again; build codes, build files and the build list; which
@@ -422,8 +446,10 @@ changed file is an error, never a crash.
 
 ## Limits
 
-- Items can be equipped, added, shared, sorted and deleted, but not crafted, edited or pasted in yet. Item sets
-  can't be switched or edited from the window. PoB's own window keeps its shared items while it runs and writes
+- Items can be crafted, made from text, pasted, edited, equipped, added, shared, sorted and deleted. The item
+  viewer has no item level: PoB's has none either, and doesn't limit the affixes by it ("Edit text…" can add an
+  "Item Level:" line). Its tooltips are worked out on one engine. Item sets can't be switched or edited from the
+  window. PoB's own window keeps its shared items while it runs and writes
   them when it closes: an item shared here while PoB is open is gone once PoB closes. Gems can be put in,
   replaced and taken out, but their
   level, quality and enabling can't be edited from the window yet. Not there yet: the breakdown behind each

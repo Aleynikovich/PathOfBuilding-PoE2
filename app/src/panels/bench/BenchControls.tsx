@@ -107,6 +107,7 @@ export function ChoiceList({ control, acts, onSelect }: { control: BenchList; ac
 
   const close = useCallback((focus = true) => {
     setOpen(false);
+    setPlace(null);
     setQuery("");
     setTip(null);
     if (focus) button.current?.focus({ preventScroll: true });
@@ -133,6 +134,11 @@ export function ChoiceList({ control, acts, onSelect }: { control: BenchList; ac
   useLayoutEffect(() => {
     if (open && pop.current) setPopBox(pop.current.getBoundingClientRect());
   }, [open, place, shown.length]);
+  // The keys go to the list once it is placed (a hidden box can't take the focus): to its search when it has one
+  const placed = open && place !== null;
+  useEffect(() => {
+    if (placed) pop.current?.querySelector<HTMLElement>(".wb-pop-find, .wb-pop-list")?.focus({ preventScroll: true });
+  }, [placed]);
 
   // A click elsewhere, or the dialog scrolling, closes it
   useEffect(() => {
@@ -224,7 +230,7 @@ export function ChoiceList({ control, acts, onSelect }: { control: BenchList; ac
             className="wb-pop"
             role="listbox"
             aria-label={control.label ? plainText(control.label) : control.name}
-            style={place ? { left: place.left, top: place.top, width: place.width, maxHeight: place.maxHeight } : { visibility: "hidden" }}
+            style={place ? { left: place.left, top: place.top, width: place.width, maxHeight: place.maxHeight } : { left: 0, top: 0, visibility: "hidden" }}
             onKeyDown={onKey}
           >
             {long && (
@@ -235,13 +241,10 @@ export function ChoiceList({ control, acts, onSelect }: { control: BenchList; ac
                 aria-label="Find a choice"
                 value={query}
                 spellCheck={false}
-                autoFocus
                 onChange={(event) => setQuery(event.target.value)}
               />
             )}
-            <div className="wb-pop-list" tabIndex={long ? -1 : 0} ref={(element) => {
-                if (!long) element?.focus({ preventScroll: true });
-              }}>
+            <div className="wb-pop-list" tabIndex={long ? -1 : 0}>
               {shown.map(({ choice, index }) => (
                 <div
                   key={index}
@@ -424,22 +427,8 @@ export function NodeList({ control, acts }: { control: BenchNodes; acts: Control
   );
 }
 
-/** The tier of an affix its slider is at, as PoB's GetDivVal works it out. */
-function tierAt(list: BenchList, slider: BenchSlider | undefined): string | null {
-  const tiers = list.tierList;
-  if (!tiers || tiers.length === 0) return null;
-  const steps = tiers.length;
-  const index = slider ? Math.max(Math.ceil(slider.value * steps), 1) : 1;
-  const tier = tiers[Math.min(index, steps) - 1];
-  // The game counts tiers from the best: tier 1 is the highest
-  const parts = [`Tier ${steps - index + 1} of ${steps}`];
-  if (tier?.affix) parts.push(tier.affix);
-  if (tier?.level) parts.push(`level ${tier.level}`);
-  return parts.join(" · ");
-}
-
-/** One control with the words beside it. `next` is the control after it, for an affix list followed by its slider. */
-export function ControlRow({ control, acts, next, children }: { control: BenchControl; acts: ControlActs; next?: BenchControl; children?: ReactNode }) {
+/** One control with the words beside it. */
+export function ControlRow({ control, acts, children }: { control: BenchControl; acts: ControlActs; children?: ReactNode }) {
   const label = control.label ? <PobText text={control.label.replace(/:\s*$/, "")} /> : null;
   let widget: ReactNode;
   switch (control.kind) {
@@ -473,13 +462,11 @@ export function ControlRow({ control, acts, next, children }: { control: BenchCo
     default:
       widget = <span className="wb-caption">{control.caption ? <PobText text={control.caption} /> : null}</span>;
   }
-  const tier = control.kind === "list" && next?.kind === "slider" ? tierAt(control, next) : null;
   return (
     <div className={`wb-row k-${control.kind}${control.name === "edit" ? " is-edit" : ""}`} data-control={control.name}>
       {label && <span className="wb-label">{label}</span>}
       <span className="wb-widget">
         {widget}
-        {tier && <small className="wb-tier">{tier}</small>}
         {children}
       </span>
     </div>

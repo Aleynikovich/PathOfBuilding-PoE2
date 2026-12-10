@@ -67,8 +67,8 @@ function Sections({ item, acts }: { item: BenchItem; acts: ControlActs }) {
       {groups.map((group, at) => (
         <section key={`${group.heading}-${at}`} className="wb-sec">
           <h2>{group.heading}</h2>
-          {group.controls.map((control, index) => (
-            <ControlRow key={control.name} control={control} acts={acts} next={group.controls[index + 1]} />
+          {group.controls.map((control) => (
+            <ControlRow key={control.name} control={control} acts={acts} />
           ))}
         </section>
       ))}
@@ -197,8 +197,8 @@ export function Workbench({ start, win, generation, busy, onChange, onClose }: W
     side = (
       <div className="wb-window" role="group" aria-label={open.view.title}>
         <h2 className="wb-window-title">{open.view.title}</h2>
-        {open.view.controls.map((control, index) => (
-          <ControlRow key={control.name} control={control} acts={windowActs} next={open.view.controls[index + 1]} />
+        {open.view.controls.map((control) => (
+          <ControlRow key={control.name} control={control} acts={windowActs} />
         ))}
       </div>
     );
@@ -260,8 +260,8 @@ export function Workbench({ start, win, generation, busy, onChange, onClose }: W
             )}
           </div>
           <div className="wb-item">
-            {shown}
             <Unread lines={unread} />
+            {shown}
           </div>
         </div>
         <footer className="wb-foot">
