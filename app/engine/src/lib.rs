@@ -11,12 +11,14 @@
 
 mod cores;
 mod lua;
+mod memory;
 mod pool;
 mod worker;
 
 pub use cores::{default_engine_count, physical_core_count, DEFAULT_ENGINES_MAX};
+pub use memory::{current as process_memory, ProcessMemory, PRIVATE_NAME as PRIVATE_MEMORY_NAME};
 pub use worker::run_worker_if_requested;
-pub use pool::{GemOptions, GemPower, GemRow, NodePower, Pending, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, PowerTiming};
+pub use pool::{EngineMemory, GemOptions, GemPower, GemRow, NodePower, Pending, Pool, PoolConfig, PowerMax, PowerNode, PowerOptions, PowerProgress, PowerTiming};
 
 use std::fmt;
 use std::path::{Path, PathBuf};

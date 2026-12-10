@@ -1,8 +1,8 @@
 // The Stash pane: the build's items, PoB's uniques and rare templates, and the items shared between builds, in the
-// game's stash (tabs, a grid of inventory cells, the long lists as rows). The pointer on an item shows PoB's tooltip
+// game's stash tabs, a row for each item. The pointer on an item shows PoB's tooltip
 // for it with what equipping it would change; an item is equipped by picking it up and clicking a lit slot of the Gear
 // pane, by dragging it there, or with Ctrl+click as in PoB (Ctrl+Shift+click: the second ring slot).
-// The lists and choices: stash/model.ts; the cells and rows: stash/StashCells.tsx; the look: look/stash.css.
+// The lists and choices: stash/model.ts; the rows: stash/StashCells.tsx; the look: look/stash.css.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
@@ -11,7 +11,7 @@ import { holdPictures, UI_PICTURES, useGameArt } from "../gameart";
 import type { BenchStart } from "./bench/model";
 import { ItemTooltip } from "./gear/ItemTooltip";
 import { placeTip } from "./GearPane";
-import { StashGrid, StashRows, type Acts, type Entry } from "./stash/StashCells";
+import { StashRows, type Acts, type Entry } from "./stash/StashCells";
 import { DRAG_TYPE, fetchTip, STASH_TABS, useBuildItems, useCatalog, useDbList, useItemTip, useSharedItems, useUniquePower, type DbChoice, type HeldItem, type StashChoices } from "./stash/model";
 
 export interface StashPaneProps {
@@ -75,6 +75,8 @@ interface TabProps {
 function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, onChange, onScroll, onOpenItem }: TabProps & { loadout: number; onLoadout(loadout: number): void; onOpenItem?(start: BenchStart, from: Element): void }) {
   const { data, error } = useBuildItems(loadout, generation);
   const [askAll, setAskAll] = useState(false);
+  // In state, not a ref: the rows follow its scrolling once it is in the page
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const entries = useMemo<Entry[]>(
     () =>
       (data?.items ?? []).map((item) => ({
@@ -139,8 +141,8 @@ function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, o
         </span>
       </div>
       {error && <p className="st-error">{error}</p>}
-      <div className="st-body" onScroll={onScroll}>
-        <StashGrid entries={entries} acts={acts} held={held} pointed={pointed} empty={data ? (loadout === 1 ? "This build has no items." : "No items here.") : "…"} />
+      <div className="st-body" ref={setScroller} onScroll={onScroll}>
+        <StashRows entries={entries} acts={acts} held={held} pointed={pointed} scroller={scroller} empty={data ? (loadout === 1 ? "This build has no items." : "No items here.") : "…"} />
       </div>
     </>
   );
@@ -150,7 +152,8 @@ function BuildTab({ loadout, onLoadout, generation, acts, held, pointed, busy, o
 function DbTab({ db, choice, onChoice, generation, acts, held, pointed, onScroll }: Omit<TabProps, "busy" | "onChange"> & { db: ItemDb; choice: DbChoice; onChoice(choice: DbChoice): void }) {
   const catalog = useCatalog(db);
   const list = useDbList(db, choice, generation);
-  const scroller = useRef<HTMLDivElement>(null);
+  // In state, not a ref: the rows follow its scrolling once it is in the page
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const sorts = list.data?.sorts;
   const stat = choice.sort > 0 ? (sorts?.[choice.sort]?.stat ?? null) : null;
   const power = useUniquePower(stat ? (list.data?.names ?? null) : null, stat, generation);
@@ -176,8 +179,8 @@ function DbTab({ db, choice, onChoice, generation, acts, held, pointed, onScroll
 
   // A new filter or sort starts at the top
   useEffect(() => {
-    scroller.current?.scrollTo({ top: 0 });
-  }, [db, JSON.stringify(choice.filters), choice.search, choice.sort]);
+    scroller?.scrollTo({ top: 0 });
+  }, [scroller, db, JSON.stringify(choice.filters), choice.search, choice.sort]);
 
   const filters = list.data?.filters ?? [];
   const box = (name: string) => {
@@ -217,7 +220,7 @@ function DbTab({ db, choice, onChoice, generation, acts, held, pointed, onScroll
         </span>
       </div>
       {(list.error || catalog.error || power.error) && <p className="st-error">{list.error ?? catalog.error ?? power.error}</p>}
-      <div className="st-body" ref={scroller} onScroll={onScroll}>
+      <div className="st-body" ref={setScroller} onScroll={onScroll}>
         <StashRows entries={entries} acts={acts} values={values} valueTitle={ranked && stat ? `The build's ${sorts?.[choice.sort]?.label.replace(/^Sort by /, "") ?? stat} with this item, in the slot it does best in` : undefined} held={held} pointed={pointed} scroller={scroller} empty={list.data ? "Nothing matches these filters." : "…"} />
       </div>
     </>
@@ -227,6 +230,8 @@ function DbTab({ db, choice, onChoice, generation, acts, held, pointed, onScroll
 /** The items shared between builds, from PoB's Settings.xml. */
 function SharedTab({ version, acts, held, pointed, onScroll }: Omit<TabProps, "busy" | "onChange" | "generation"> & { version: number }) {
   const { data, error } = useSharedItems(version);
+  // In state, not a ref: the rows follow its scrolling once it is in the page
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const entries = useMemo<Entry[]>(
     () =>
       (data?.items ?? []).map((item) => ({
@@ -250,8 +255,8 @@ function SharedTab({ version, acts, held, pointed, onScroll }: Omit<TabProps, "b
         </span>
       </div>
       {error && <p className="st-error">{error}</p>}
-      <div className="st-body" onScroll={onScroll}>
-        <StashGrid entries={entries} acts={acts} held={held} pointed={pointed} empty={data ? "No shared items yet. Pick an item up in another tab and share it." : "…"} />
+      <div className="st-body" ref={setScroller} onScroll={onScroll}>
+        <StashRows entries={entries} acts={acts} held={held} pointed={pointed} scroller={scroller} empty={data ? "No shared items yet. Pick an item up in another tab and share it." : "…"} />
       </div>
     </>
   );
@@ -302,7 +307,7 @@ function HeldBar({ held, busy, onEquip, onAdd, onShare, onDelete, onPutDown, onE
 
 export function StashPane({ buildKey, revision, busy, choices, onChoices, held, onHold, onChange, onOpenItem }: StashPaneProps) {
   const art = useGameArt();
-  // The pictures a cell or tab needs only on hover, or once it is picked: loaded when the pane opens
+  // The pictures a row or tab needs only on hover, or once it is picked: loaded when the pane opens
   useEffect(() => {
     holdPictures(["sel-tl", "sel-tr", "sel-bl", "sel-br", "button-hover", "button-on", "stash-tab-l", "stash-tab-m", "stash-tab-r", "cell"].map((name) => art.ui(UI_PICTURES[name as keyof typeof UI_PICTURES])));
   }, [art]);
@@ -339,7 +344,7 @@ export function StashPane({ buildKey, revision, busy, choices, onChoices, held, 
 
   const equip = useCallback((ref: ItemRef, slot: string | null, second: boolean) => onChange(() => api.equipItem(ref, slot, second)), [onChange]);
 
-  // The cells' handlers are made once (the cells are memoised) and call the latest of these
+  // The rows' handlers are made once (the rows are memoised) and call the latest of these
   const latest = useRef({ hold, equip, busy, held });
   latest.current = { hold, equip, busy, held };
   const acts = useMemo<Acts>(

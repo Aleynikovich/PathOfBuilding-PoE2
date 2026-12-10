@@ -79,7 +79,21 @@ local realRead = io.read
 io.read = function()
 	return nil
 end
+-- Launch.lua sets the collector's pause to 400: wait until the heap is four times what survived the last collection.
+-- Booting PoB loads and parses about 150 MB of data, and with that setting the heap reaches 300 MB, which the process
+-- then keeps for good. For the length of the boot the pause is 150 instead: the heap stays at 200 MB, and starting
+-- takes no longer (a pause of 110 saved 40 MB more but made starting 8 engines at once 20% slower).
+local BOOT_GC_PAUSE, UPSTREAM_GC_PAUSE = 150, 400
+local realCollectGarbage = collectgarbage
+collectgarbage = function(option, value)
+	if option == "setpause" then
+		value = BOOT_GC_PAUSE
+	end
+	return realCollectGarbage(option, value)
+end
 local ok, err = pcall(realDofile, "HeadlessWrapper.lua")
+collectgarbage = realCollectGarbage
+collectgarbage("setpause", UPSTREAM_GC_PAUSE)
 io.read = realRead
 dofile = realDofile
 

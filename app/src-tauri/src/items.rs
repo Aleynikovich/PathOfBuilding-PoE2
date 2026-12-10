@@ -111,26 +111,26 @@ impl Shared {
         let arrival = POWER_REQUESTS.fetch_add(1, Ordering::SeqCst) + 1;
         self.with_power(|| POWER_REQUESTS.load(Ordering::SeqCst) == arrival, |pool| {
             let began = Instant::now();
-            let engines = pool.len().max(1);
-            let mut shares: Vec<Vec<&String>> = vec![Vec::new(); engines];
+            // Engines that are still starting take a share as they come up
+            let count = pool.work_slices();
+            let mut shares: Vec<Vec<&String>> = vec![Vec::new(); count];
             for (index, name) in names.iter().enumerate() {
-                shares[index % engines].push(name);
+                shares[index % count].push(name);
             }
-            let pending: Vec<_> = shares
+            let requests: Vec<String> = shares
                 .iter()
-                .enumerate()
-                .filter(|(_, share)| !share.is_empty())
-                .map(|(engine, share)| (engine, pool.send(engine, &json!({ "cmd": "items.power", "db": "unique", "names": share, "stat": stat }))))
+                .filter(|share| !share.is_empty())
+                .map(|share| json!({ "cmd": "items.power", "db": "unique", "names": share, "stat": stat }).to_string())
                 .collect();
             let mut values: HashMap<String, Option<f64>> = HashMap::with_capacity(names.len());
-            for (engine, pending) in pending {
-                let answer = pending.wait().map_err(|error| Error::new(format!("engine {engine}: {error}")))?;
+            pool.share_as_engines_join(&requests, &mut |_, answer| {
                 for row in answer["rows"].as_array().into_iter().flatten() {
                     if let Some(name) = row["name"].as_str() {
                         values.insert(name.to_string(), row["value"].as_f64());
                     }
                 }
-            }
+                Ok(())
+            })?;
             let mut rows: Vec<(String, Option<f64>)> = names.into_iter().map(|name| {
                 let value = values.get(&name).copied().flatten();
                 (name, value)
