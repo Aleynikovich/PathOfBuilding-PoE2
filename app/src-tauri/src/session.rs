@@ -274,7 +274,7 @@ impl Shared {
     }
 
     /// An edit on every engine; answers with the build as it is afterwards.
-    fn edit_sheet(&self, request: &Value) -> Result<Edited> {
+    pub(crate) fn edit_sheet(&self, request: &Value) -> Result<Edited> {
         let mut guard = lock(&self.session);
         let session = guard.as_mut().ok_or_else(not_ready)?;
         if session.build.is_none() {
@@ -286,6 +286,16 @@ impl Shared {
         // engines, so the sheet is asked of one engine instead of compared across all
         let mut answer = session.pool.request(0, &json!({ "cmd": "sheet.state" }))?;
         Ok(Edited { summary: answer["summary"].take(), state: answer["state"].take(), sheet: answer["sheet"].take(), ms: millis(began) })
+    }
+
+    /// Runs `work` with the engines while a build is open, holding them for as long as it takes.
+    pub(crate) fn with_build<T>(&self, work: impl FnOnce(&Pool) -> Result<T>) -> Result<T> {
+        let guard = lock(&self.session);
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        work(&session.pool)
     }
 
     /// One request to engine 0 that doesn't touch the build, such as `gameart.map` (see gameart.rs). Holds the

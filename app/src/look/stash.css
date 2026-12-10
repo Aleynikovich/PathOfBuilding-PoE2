@@ -1,0 +1,229 @@
+/* The Stash pane in the game's look: the stash's tabs (StashTabWindow/StashTabLabel…), its paper (StashTabBG), the
+   grid of inventory cells with the items at their size, the long lists as rows, and the Gear pane's slots lit for the
+   item picked up from it. Owned by the Stash pane. Shared pieces (tooltip .tt, plate, .g-btn, .diff), the tokens, the
+   rules for pictures and for no-art mode: shared.css. Class names start with st- (or g-stash).
+
+   The grid's cells are one SVG pattern of the inventory square (StashCells.tsx), not an element per cell; without the
+   game they are lines drawn by gradients (.noart-cells).
+
+   Cost: flat pictures, no filters except grayscale on things not in use, no blur, no animation. */
+
+.g-stash {
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  padding: 6px 6px 8px;
+  background: #0a0a0b;
+}
+
+/* --- tabs: the game's stash tab labels, three pieces; they overlap a little, the open one on top --- */
+.st-tabs { display: flex; align-items: end; min-width: 0; padding: 0 4px; overflow: hidden; }
+.st-tab {
+  --th: 27px;
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--th) * .92) auto calc(var(--th) * .9);
+  flex: none;
+  height: var(--th);
+  margin: 0 -6px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8f8775;
+  font: 13.5px/1 var(--title);
+  letter-spacing: .03em;
+  white-space: nowrap;
+  filter: brightness(.72);
+}
+.st-tab::before, .st-tab::after { content: ""; }
+/* Left 37x37 in 48x48, centre 54x37 in 64x48, right 36x37 in 48x48 */
+.st-tab::before { background: var(--ui-stash-tab-l) 0 0 / 129.7% 129.7% no-repeat; }
+.st-tab::after { background: var(--ui-stash-tab-r) 0 0 / 133.3% 129.7% no-repeat; }
+.st-tab > span { display: grid; place-content: center; padding: 3px 2px 0; background: var(--ui-stash-tab-m) 0 0 / 118.5% 129.7% repeat-x; }
+.st-tab:hover { filter: none; color: #b9ad90; }
+.st-tab.is-on { z-index: 1; filter: none; color: var(--gold-bright); }
+.st-tab:focus-visible { outline: 1px solid var(--gold-bright); outline-offset: -2px; }
+.noart .st-tab { margin-right: 2px; grid-template-columns: 0 auto 0; border-width: 1px 1px 0; border-style: solid; border-color: var(--line-strong); border-radius: 4px 4px 0 0; background: var(--raised); filter: none; }
+.noart .st-tab > span { padding: 0 12px; background: none; }
+.noart .st-tab.is-on { background: #1b1914; border-color: var(--gold); }
+
+/* --- the stash's paper, with its frame: a border image that leaves out the file's padding (970x1142 in 980x1152) --- */
+.st-panel {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  min-height: 0;
+  border-style: solid;
+  border-width: 5px;
+  border-color: #2a261e;
+  border-image: var(--ui-stash-bg) 14 24 24 14 fill / 5px / 0 stretch;
+  background: #1b1a17;
+}
+.noart .st-panel { border-width: 1px; border-image: none; background: #121211; }
+
+/* The tool bars: PoB's boxes and buttons, on the stash's label strip */
+.st-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 6px;
+  background: var(--ui-stash-strip) 0 0 / 100.9% 126.3% no-repeat, #15140f;
+  border-bottom: 1px solid #000;
+  color: var(--dim);
+  font: 12px var(--font);
+}
+.st-bar + .st-bar { border-top: 1px solid #2d2a22; }
+.noart .st-bar { background: #15140f; }
+.st-bar select, .st-bar .st-find {
+  height: 24px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 6px;
+  background: #0d0c0a;
+  border-width: 1px;
+  border-style: solid;
+  border-color: #4a3f2c;
+  border-radius: 0;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.st-bar select { flex: 0 1 auto; cursor: pointer; }
+.st-bar select option { background: #0d0c0a; color: var(--text); }
+.st-bar select:focus, .st-bar .st-find:focus { border-color: var(--gold); }
+.st-bar .st-find { flex: 1 1 140px; color: #f1e8d0; caret-color: #f1e8d0; font: 13.5px var(--serif); }
+.st-bar .st-find::placeholder { color: #8d8676; opacity: 1; }
+.st-bar .g-btn { height: 24px; padding: 0 8px; font-size: 12px; }
+.st-bar .g-btn:disabled { cursor: default; opacity: .45; }
+.st-count { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-search .st-count { margin-left: auto; }
+.st-wait { margin-right: 6px; color: var(--gold); }
+.st-gap { flex: 1; }
+.st-note { color: var(--faint); font-size: 11.5px; }
+.st-ask { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
+.st-error, .st-message { margin: 0; padding: 4px 8px; font: 12px var(--font); }
+.st-error { color: var(--bad); background: #1a0d0c; }
+.st-message { color: var(--gold-bright); background: #17140d; border-top: 1px solid #2d2a22; }
+.st-message.is-bad { color: var(--bad); background: #1a0d0c; }
+.st-empty { margin: 8px; color: var(--faint); font: 12px var(--font); text-align: center; }
+
+/* What scrolls: the grid, or the rows */
+.st-body { position: relative; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+
+/* --- the grid of inventory cells --- */
+.st-grid-box { padding: 6px 4px; }
+.st-grid { position: relative; margin: 0 auto; }
+.st-cells { position: absolute; inset: 0 auto auto 0; display: block; pointer-events: none; }
+.noart-cells { background-image: linear-gradient(to right, #26241f 1px, transparent 1px), linear-gradient(to bottom, #26241f 1px, transparent 1px); background-color: #0d0d0c; }
+
+/* An item over its cells: the rarity's colour as the game tints an item's cells, its picture at its size */
+.st-item {
+  --tint: rgb(200 200 200 / .07);
+  position: absolute;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 1px;
+  border: 0;
+  background: var(--tint);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+}
+.st-item.r-magic { --tint: rgb(136 136 255 / .14); }
+.st-item.r-rare { --tint: rgb(255 255 119 / .09); }
+.st-item.r-unique { --tint: rgb(175 96 37 / .2); }
+.st-item > * { grid-area: 1 / 1; }
+.st-item img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.st-item .item-text { --c: 40px; font-size: 11px; }
+.st-item .item-text small { font-size: 9.5px; }
+/* Equipped in the item set in use: a thin gold edge. Used nowhere: greyed, as PoB greys "(Unused)" */
+.st-item.is-equipped { box-shadow: inset 0 0 0 1px rgb(201 166 107 / .55); }
+.st-item.is-unused img, .st-item.is-unused .item-text { filter: grayscale(.7) brightness(.75); }
+.st-item.is-corrupted::before {
+  content: "";
+  position: absolute;
+  top: 3px; right: 3px;
+  width: 7px; height: 7px;
+  background: linear-gradient(225deg, var(--t-down) 50%, transparent 50%);
+  z-index: 1;
+}
+.st-item:hover, .st-item.is-hover { background-color: rgb(255 255 255 / .06); }
+
+/* --- the rows of a long list --- */
+.st-rows { position: relative; margin: 2px 0; }
+.st-row {
+  --name: var(--r-normal);
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 42px;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 10px 2px 6px;
+  border: 0;
+  border-bottom: 1px solid rgb(0 0 0 / .45);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.st-row.r-magic { --name: var(--r-magic); }
+.st-row.r-rare { --name: var(--r-rare); }
+.st-row.r-unique { --name: var(--r-unique); }
+.st-row:hover, .st-row.is-hover { background: rgb(255 255 255 / .045); }
+.st-thumb { display: grid; place-items: center; width: 38px; height: 38px; background: var(--ui-cell) 0 0 / 110.6% 110.6% no-repeat, #0b0b0c; }
+.st-thumb img { width: 34px; height: 34px; object-fit: contain; }
+.noart .st-thumb { border: 1px solid #26241f; }
+.st-name { display: grid; min-width: 0; line-height: 1.15; }
+.st-name b { overflow: hidden; color: var(--name); font: 14px var(--title); font-weight: 400; letter-spacing: .02em; white-space: nowrap; text-overflow: ellipsis; }
+.st-name small { overflow: hidden; color: var(--t-prop); font: 12px var(--serif); white-space: nowrap; text-overflow: ellipsis; }
+.st-value { color: var(--text); font: 12.5px var(--font); font-variant-numeric: tabular-nums; }
+
+/* The item picked up, and the one under the pointer: the game's gold selection corners */
+:is(.st-item, .st-row).is-held::after, .st-item:hover::after, .st-item.is-hover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    var(--ui-sel-tl) 0 0 / 14px 14px no-repeat,
+    var(--ui-sel-tr) 100% 0 / 14px 14px no-repeat,
+    var(--ui-sel-bl) 0 100% / 14px 14px no-repeat,
+    var(--ui-sel-br) 100% 100% / 14px 14px no-repeat;
+}
+:is(.st-item, .st-row).is-held { background-color: rgb(201 166 107 / .14); }
+:is(.st-item, .st-row).is-held::after { box-shadow: inset 0 0 0 1px rgb(234 211 162 / .6); }
+.noart :is(.st-item, .st-row).is-held::after { box-shadow: inset 0 0 0 2px var(--gold); }
+.noart .st-item:hover::after, .noart .st-item.is-hover::after { box-shadow: inset 0 0 0 1px var(--dim); }
+:is(.st-item, .st-row):focus-visible { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+
+/* --- the item picked up: what can be done with it --- */
+.st-held { display: grid; gap: 5px; padding: 6px 8px 7px; background: #121009; border-top: 1px solid #3a3122; font: 12px var(--font); }
+.st-held p { margin: 0; color: var(--dim); overflow-wrap: anywhere; }
+.st-held .lbl { color: var(--gold); font: 11px var(--title); letter-spacing: .06em; }
+.st-held b { font: 13.5px var(--title); font-weight: 400; color: var(--r-normal); }
+.st-held b.r-magic { color: var(--r-magic); }
+.st-held b.r-rare { color: var(--r-rare); }
+.st-held b.r-unique, .st-held b.r-relic { color: var(--r-unique); }
+.st-held .st-hint { color: var(--faint); }
+.st-acts { display: flex; flex-wrap: wrap; gap: 5px; }
+.st-acts .g-btn { height: 24px; font-size: 12px; }
+.st-acts .g-btn:disabled { cursor: default; opacity: .45; }
+
+/* The tooltip beside the pane, while PoB works out its comparison */
+.st-tip.is-waiting .plate { opacity: .92; }
+
+/* --- the Gear pane's slots that take the item picked up: lit, as the game lights where an item can go --- */
+:where(.g-gear) .is-target { cursor: copy; }
+:where(.g-gear) :is(.slot, .holder, .charm, .jewel).is-target { box-shadow: inset 0 0 0 1px rgb(234 211 162 / .7), inset 0 0 12px rgb(201 166 107 / .35); }
+:where(.g-gear) .slot.is-target.is-empty { background-color: #1c1912; }
+:where(.g-gear) .is-target:hover { box-shadow: inset 0 0 0 2px var(--gold-bright), inset 0 0 16px rgb(201 166 107 / .5); }

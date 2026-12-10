@@ -10,6 +10,8 @@ import { GemPicker } from "./panels/GemPicker";
 import { PowerPanel, type PowerPrefs } from "./panels/PowerPanel";
 import { Sidebar } from "./panels/Sidebar";
 import { SkillsView } from "./panels/SkillsView";
+import { placeHeld, StashPane } from "./panels/StashPane";
+import { START_CHOICES, type HeldItem, type StashChoices } from "./panels/stash/model";
 import { TopBar } from "./panels/TopBar";
 import { Legend, NodeTooltip, TreeToolbar } from "./panels/TreeOverlays";
 import { PANES, type PaneId } from "./panels/layout";
@@ -101,6 +103,11 @@ export function App() {
   const pickerOpenings = useRef(0);
   const pickGem = useCallback((socket: GemSocket, from: Element) => setPicker({ socket, win: from.ownerDocument.defaultView ?? window, id: ++pickerOpenings.current }), []);
   const closePicker = useCallback(() => setPicker(null), []);
+  /** What was chosen in the Stash, kept while the pane is behind another tab; the item picked up from it, which a
+   *  slot of the Gear pane takes. */
+  const [stash, setStash] = useState<StashChoices>(START_CHOICES);
+  const stashChoices = useCallback((change: Partial<StashChoices>) => setStash((now) => ({ ...now, ...change })), []);
+  const [held, setHeld] = useState<HeldItem | null>(null);
   // Developing: window.pobPickGem(1, 2) opens the picker for a socket, in the main window
   useEffect(() => {
     if (import.meta.env.DEV)
@@ -133,8 +140,9 @@ export function App() {
     loadingNow.current = true;
     setLoading(true);
     setNotice(null);
-    // A gem picked now would go to the socket of the build that is going away
+    // A gem picked now would go to the socket of the build that is going away, and so would an item
     setPicker(null);
+    setHeld(null);
     try {
       const opened = await action();
       setBuild({ key: ++buildKey.current, name: opened.name, path: opened.path, model: buildModel(opened.tree), powerStats: opened.powerStats, baseline: opened.summary });
@@ -253,6 +261,13 @@ export function App() {
 
   const setConfig = useCallback((name: string, value: boolean | number | "") => change(() => api.setConfig(name, value)), [change]);
 
+  /** The Stash's held item, put into a slot of the Gear pane. */
+  const placeInGear = useCallback((slot: string) => {
+    if (!held) return;
+    setHeld(null);
+    change(placeHeld(held, slot));
+  }, [held, change]);
+
   const clickNode = useCallback((id: number) => {
     const node = model?.byId.get(id);
     if (!node || !view || node.type === "ClassStart" || node.type === "AscendClassStart") return;
@@ -278,6 +293,7 @@ export function App() {
         setBuildsOpen(false);
         setSearch("");
         setFocus(null);
+        setHeld(null);
         if (typing) (event.target as HTMLElement).blur();
       } else if (event.key === "/" && !typing) {
         event.preventDefault();
@@ -450,7 +466,7 @@ export function App() {
               stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={changing} onMainSkill={setMainSkill} /> },
               gear: {
                 aside: <span>Weapon set <strong>{sheet.inventory.weaponSet === 2 ? "II" : "I"}</strong></span>,
-                body: <GearPane items={sheet.items} inventory={sheet.inventory} jewelSockets={jewelSockets} />,
+                body: <GearPane items={sheet.items} inventory={sheet.inventory} jewelSockets={jewelSockets} held={held} onPlace={placeInGear} />,
               },
               tree: {
                 aside: (
@@ -520,6 +536,9 @@ export function App() {
               },
               calcs: { body: <CalcsView sections={sheet.calcs} /> },
               config: { body: <ConfigView sections={sheet.config} onSet={setConfig} /> },
+              stash: {
+                body: <StashPane buildKey={build.key} revision={revision} busy={changing} choices={stash} onChoices={stashChoices} held={held} onHold={setHeld} onChange={change} />,
+              },
             }}
           />
           {loading && <div className="veil"><span className="spinner" />Loading the build into every engine…</div>}
