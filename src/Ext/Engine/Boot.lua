@@ -11,9 +11,34 @@
 local LOG_LINES = 200
 
 package.path = "../runtime/lua/?.lua;../runtime/lua/?/init.lua;" .. package.path
-if package.config:sub(1, 1) == "\\" then
-	-- Windows: PoB's own native modules (lua-utf8.dll and friends)
-	package.cpath = "../runtime/?.dll;" .. package.cpath
+-- Native modules: LuaJIT and `lua-utf8` are built into the host program, which registers `lua-utf8` in
+-- package.preload, so nothing is loaded from ../runtime.
+
+-- PoB's files start with a "#@" line (a marker for its own launcher). Recent LuaJIT skips only a "#!" first line,
+-- so loadfile and dofile blank the line out (keeping the line numbers) when the file starts with "#".
+local realLoadfile = loadfile
+function loadfile(fileName, mode, env)
+	local file = fileName and io.open(fileName, "rb")
+	if not file then
+		return realLoadfile(fileName, mode, env)
+	end
+	local text = file:read("*a")
+	file:close()
+	if text:sub(1, 1) ~= "#" or text:sub(2, 2) == "!" then
+		return realLoadfile(fileName, mode, env)
+	end
+	local func, err = loadstring("--" .. text:sub(2), "@" .. fileName)
+	if func and env then
+		setfenv(func, env)
+	end
+	return func, err
+end
+local function loadAndRun(fileName, ...)
+	local func, err = loadfile(fileName)
+	if not func then
+		error(err, 0)
+	end
+	return func(...)
 end
 
 -- Modules/Main.lua reads the command line
@@ -67,7 +92,7 @@ end
 
 -- HeadlessWrapper defines the image handles itself (_SimpleGraphic.def.lua) and then loads PoB, tree included,
 -- so the sizes go in between the two.
-local realDofile = dofile
+local realDofile = loadAndRun
 function dofile(fileName, ...)
 	local results = { realDofile(fileName, ...) }
 	if fileName == "_SimpleGraphic.def.lua" then
