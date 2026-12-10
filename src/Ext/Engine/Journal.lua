@@ -4,9 +4,12 @@
 -- One undo history for the edits the engine makes to the passive tree, the skills, the items and the configuration.
 --
 -- PoB keeps an undo stack in each of the four (UndoHandler in build.spec, build.skillsTab, build.itemsTab and
--- build.configTab), and its window undoes whichever tab is open. Here edits arrive in one order from one interface, so the journal notes
--- which of the four each edit changed, and undo and redo walk it and call that part's own Undo or Redo: what comes
--- back is what PoB brings back.
+-- build.configTab), and its window undoes whichever tab is open. Here edits arrive in one order from one interface, so
+-- the journal notes which of the four each edit changed, and undo and redo walk it and call that part's own Undo or
+-- Redo: what comes back is what PoB brings back.
+-- The Items tab's edits come from the Stash and the list view alike (Ext/Engine/Items.lua, Ext/Engine/Slots.lua). Its
+-- first undo state is taken again once a build has loaded (Ext/Engine/Engine.lua, `load`), and its undo is followed
+-- by the flask and charm Activate boxes (restoreActive below): two things PoB's own Items tab gets wrong.
 --
 -- An edit is recognised by the undo states PoB added for it: Note compares the top of each stack with the one it saw
 -- last. Every state added during one edit is folded into its newest, so one undo goes back to where the edit started.

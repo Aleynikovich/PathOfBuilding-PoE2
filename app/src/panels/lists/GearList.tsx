@@ -2,10 +2,12 @@
 // pictures. "Equipped items:" with the Weapon Set I/II switch, then a row per slot PoB shows: its name, a flask's or
 // charm's Activate box, and a dropdown of the build's items that fit, names coloured by rarity. The item in a slot,
 // or under the pointer in an open dropdown, shows the game's tooltip and then PoB's differences. Every change goes
-// through PoB's own controls in the engines (src/Ext/Engine/Slots.lua).
+// through PoB's own controls in the engines (src/Ext/Engine/Items.lua and Slots.lua). An item held from the Stash
+// tints the slots it can go in, as PoB tints them while an item is dragged, and a click or a drop there puts it in.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { api, type Edited, type Inventory, type ItemShown, type ItemSlot, type SlotRow, type StockItem } from "../../api";
+import { DRAG_TYPE } from "../stash/model";
 import { DropList } from "./DropList";
 import { listenForDifferences } from "./differences";
 import { ItemTip } from "./ListTip";
@@ -23,6 +25,10 @@ export interface GearListProps {
   revision: number;
   buildKey: number;
   onChange(action: () => Promise<Edited>): Promise<boolean>;
+  /** The item held from the Stash: the slots it can go in (null until PoB answered). */
+  held?: { slots: string[] | null } | null;
+  /** Puts the held item into a slot. */
+  onPlace?(slot: string): void;
 }
 
 /** The class that colours an item's name by its rarity, as PoB's dropdowns do. */
@@ -41,7 +47,7 @@ function rarityClass(rarity: string | undefined): string {
   }
 }
 
-export function GearList({ slots, stock, items, inventory, busy, revision, buildKey, onChange }: GearListProps): ReactNode {
+export function GearList({ slots, stock, items, inventory, busy, revision, buildKey, onChange, held, onPlace }: GearListProps): ReactNode {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [tip, setTip] = useState<{ item: ItemShown; anchor: Element } | null>(null);
   const byId = useMemo(() => new Map(stock.map((item) => [item.id, item])), [stock]);
@@ -104,7 +110,9 @@ export function GearList({ slots, stock, items, inventory, busy, revision, build
                 worn={equipped.get(row.slot)}
                 disabled={busy}
                 revision={revision}
-                onPick={(id) => edit(() => api.equipItem(row.slot, id))}
+                target={!!held?.slots?.includes(row.slot)}
+                onPlace={() => onPlace?.(row.slot)}
+                onPick={(id) => edit(() => api.equipItem({ id }, row.slot))}
                 onHover={(anchor) => {
                   const worn = equipped.get(row.slot);
                   setTip(anchor && worn ? { item: worn, anchor } : null);
@@ -126,13 +134,16 @@ interface ItemBoxProps {
   worn?: ItemSlot;
   disabled: boolean;
   revision: number;
+  /** The Stash's held item can go in this slot: a click or a drop puts it in, instead of opening the list. */
+  target: boolean;
+  onPlace(): void;
   onPick(id: number): void;
   /** The pointer on the closed box: the item in it. */
   onHover(anchor: Element | null): void;
 }
 
 /** One slot's dropdown: "None" and the build's items that fit, as PoB's ItemSlotControl lists them. */
-function ItemBox({ row, byId, worn, disabled, revision, onPick, onHover }: ItemBoxProps): ReactNode {
+function ItemBox({ row, byId, worn, disabled, revision, target, onPlace, onPick, onHover }: ItemBoxProps): ReactNode {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -180,8 +191,8 @@ function ItemBox({ row, byId, worn, disabled, revision, onPick, onHover }: ItemB
     if (!hover || !tipKey) return;
     let stop = false;
     const timer = setTimeout(() => {
-      api.itemTooltip(hover.id, row.slot).then(
-        (item) => !stop && setShown({ key: tipKey, item }),
+      api.itemTooltip({ id: hover.id }, row.slot).then(
+        (tip) => !stop && setShown({ key: tipKey, item: tip && { ...tip.item, slot: row.slot, label: row.label, socket: row.socket, lines: tip.lines } }),
         () => !stop && setShown({ key: tipKey, item: null }),
       );
     }, REST_MS);
@@ -197,11 +208,12 @@ function ItemBox({ row, byId, worn, disabled, revision, onPick, onHover }: ItemB
     <>
       <button
         ref={button}
-        className={`lt-input lt-pick ${current ? rarityClass(current.rarity) : ""}`}
-        disabled={disabled || empty}
+        className={`lt-input lt-pick ${current ? rarityClass(current.rarity) : ""}${target ? " is-target" : ""}`}
+        disabled={disabled || (empty && !target)}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => {
+          if (target) return onPlace();
           if (open) return close();
           onHover(null);
           setActive(choices.indexOf(row.item));
@@ -211,6 +223,16 @@ function ItemBox({ row, byId, worn, disabled, revision, onPick, onHover }: ItemB
         onBlur={close}
         onPointerEnter={(event) => !open && onHover(event.currentTarget)}
         onPointerLeave={() => onHover(null)}
+        onDragOver={(event) => {
+          if (!target || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+        }}
+        onDrop={(event) => {
+          if (!target || !event.dataTransfer.types.includes(DRAG_TYPE)) return;
+          event.preventDefault();
+          onPlace();
+        }}
       >
         <span className="lt-name">{current ? current.name : "None"}</span>
       </button>

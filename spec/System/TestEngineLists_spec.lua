@@ -248,13 +248,13 @@ describe("Engine lists", function()
 		local startSlots = ok({ cmd = "sheet" }).sheet.slots
 		local worn = build.itemsTab.slots["Ring 2"].selItemId
 		local edits = {
-			{ { cmd = "items.equip", slot = "Ring 2", item = ring }, function(itemsTab)
+			{ { cmd = "items.equip", slot = "Ring 2", id = ring }, function(itemsTab)
 				local slot = itemsTab.slots["Ring 2"]
 				local index = isValueInArray(slot.items, ring)
 				slot.selIndex = index
 				slot.selFunc(index, slot.list[index])
 			end },
-			{ { cmd = "items.equip", slot = "Ring 2", item = 0 }, function(itemsTab)
+			{ { cmd = "items.equip", slot = "Ring 2", id = 0 }, function(itemsTab)
 				itemsTab.slots["Ring 2"].selFunc(1, "None")
 			end },
 			{ { cmd = "items.activate", slot = "Flask 1", on = not build.itemsTab.slots["Flask 1"].active }, function(itemsTab)
@@ -291,7 +291,7 @@ describe("Engine lists", function()
 
 		-- The sheet follows
 		ok({ cmd = "load", xml = start, name = "Engine fixture" })
-		ok({ cmd = "items.equip", slot = "Ring 2", item = ring })
+		ok({ cmd = "items.equip", slot = "Ring 2", id = ring })
 		ok({ cmd = "items.weaponSet", set = 2 })
 		local sheet = ok({ cmd = "sheet" }).sheet
 		assert.are.equal(2, sheet.inventory.shownSet)
@@ -314,13 +314,13 @@ describe("Engine lists", function()
 		assert.are.equal(start, ok({ cmd = "save" }).xml)
 
 		-- Refusals change nothing; what is so already isn't an edit
-		assert.matches("can't go in", refused({ cmd = "items.equip", slot = "Helmet", item = ring }))
-		assert.matches("no item", refused({ cmd = "items.equip", slot = "Ring 2", item = 9999 }))
-		assert.matches("no item slot", refused({ cmd = "items.equip", slot = "Nowhere", item = 0 }))
+		assert.matches("can't go in", refused({ cmd = "items.equip", slot = "Helmet", id = ring }))
+		assert.matches("no item", refused({ cmd = "items.equip", slot = "Ring 2", id = 9999 }))
+		assert.matches("no item slot", refused({ cmd = "items.equip", slot = "Nowhere", id = 0 }))
 		assert.matches("no Activate box", refused({ cmd = "items.activate", slot = "Helmet", on = true }))
 		assert.matches("1 or 2", refused({ cmd = "items.weaponSet", set = 3 }))
 		ok({ cmd = "items.weaponSet", set = 1 })
-		ok({ cmd = "items.equip", slot = "Ring 2", item = worn })
+		ok({ cmd = "items.equip", slot = "Ring 2", id = worn })
 		assert.is_false(ok({ cmd = "tree.state" }).state.canUndo)
 		assert.are.equal(start, ok({ cmd = "save" }).xml)
 	end)
@@ -329,10 +329,11 @@ describe("Engine lists", function()
 		local ring = loadWithSpareRing()
 		local start = ok({ cmd = "save" }).xml
 		local summary = ok({ cmd = "summary" }).summary
-		local text = plain(ok({ cmd = "items.tooltip", item = ring, slot = "Ring 2" }).lines)
+		local text = plain(ok({ cmd = "items.tooltip", id = ring, slot = "Ring 2" }).lines)
 		assert.matches("Spare Loop", text)
 		assert.matches("Equipping this item in Ring 2 will give you:", text, 1, true)
-		assert.matches("no item", refused({ cmd = "items.tooltip", item = 9999, slot = "Ring 2" }))
+		assert.matches("no item", refused({ cmd = "items.tooltip", id = 9999, slot = "Ring 2" }))
+		assert.matches("no item slot", refused({ cmd = "items.tooltip", id = ring, slot = "Nowhere" }))
 
 		-- A support that supports the main skill: one that supports nothing changes nothing, and PoB says nothing then
 		local group = build.mainSocketGroup

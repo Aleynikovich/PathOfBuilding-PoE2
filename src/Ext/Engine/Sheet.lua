@@ -160,10 +160,11 @@ function Sheet.Skills(build)
 	return jsonArray(groups)
 end
 
--- What PoB's tooltip for an item says: { text, size } per line, false for a separator
-local function itemTooltip(itemsTab, item, slot)
+-- What PoB's tooltip for an item says: { text, size } per line, false for a separator. `slot` is the slot it is shown
+-- for (nil: every slot it fits, as PoB's lists show it); `dbMode` as PoB's lists of uniques and templates show it.
+local function itemTooltip(itemsTab, item, slot, dbMode)
 	local lines = tooltipLines(function(tooltip)
-		itemsTab:AddItemTooltip(tooltip, item, slot)
+		itemsTab:AddItemTooltip(tooltip, item, slot, dbMode)
 	end)
 	if not lines then
 		-- The item as its raw text, which is always there
@@ -174,18 +175,17 @@ local function itemTooltip(itemsTab, item, slot)
 	end
 	return jsonArray(lines)
 end
+Sheet.ItemTooltip = itemTooltip
 
--- An item in a slot, as Sheet.Items describes it: slot, label, socket? and the item's own fields, with its tooltip there
-local function itemFields(itemsTab, item, slot)
+-- An item's own fields, the same wherever it is shown (a slot here, the Stash's lists in Ext/Engine/Items.lua):
+--   name, title?, base?, baseId?, type?, rarity, quality?, corrupted, sockets, runes (see Sheet.Items)
+function Sheet.ItemFields(item)
 	local runes = { }
 	for index = 1, item.itemSocketCount or 0 do
 		local rune = item.runes and item.runes[index]
 		runes[index] = rune ~= nil and rune ~= "None" and rune or false
 	end
 	return {
-		slot = slot.slotName,
-		label = slot.label or slot.slotName,
-		socket = slot.nodeId,
 		name = item.name,
 		title = item.title,
 		base = item.baseName,
@@ -196,7 +196,6 @@ local function itemFields(itemsTab, item, slot)
 		corrupted = item.corrupted and true or false,
 		sockets = item.itemSocketCount or 0,
 		runes = jsonArray(runes),
-		lines = itemTooltip(itemsTab, item, slot),
 	}
 end
 
@@ -272,7 +271,11 @@ function Sheet.Items(build)
 	for _, slot in ipairs(itemsTab.orderedSlots) do
 		local item = itemsTab.items[slot.selItemId]
 		if item then
-			local row = itemFields(itemsTab, item, slot)
+			local row = Sheet.ItemFields(item)
+			row.slot = slot.slotName
+			row.label = slot.label or slot.slotName
+			row.socket = slot.nodeId
+			row.lines = itemTooltip(itemsTab, item, slot)
 			if slot.controls and slot.controls.activate then
 				row.on = slot.active and true or false
 			end
@@ -499,13 +502,6 @@ function Sheet.Export(build)
 		stock = stock,
 		gemOptions = Groups.Options(build),
 	}
-end
-
--- PoB's tooltip for an item under the pointer in a slot's dropdown, with what putting it there would give
--- (ItemSlotControl's tooltip; PoB compares with that slot alone, its "Show tooltips only for affected slots" setting).
--- The item is described as Sheet.Items describes a slot's, without what only an equipped item has (active, on, ...).
-function Sheet.ItemTooltip(build, itemId, slotName)
-	return itemFields(Slots.TooltipFor(build, itemId, slotName))
 end
 
 -- PoB's tooltip for a gem under the pointer in a gem box's list (GemSelectControl:Draw): the gem, then what it would

@@ -352,7 +352,7 @@ impl Shared {
     }
 
     /// An edit on every engine; answers with the build as it is afterwards.
-    fn edit_sheet(&self, request: &Value) -> Result<Edited> {
+    pub(crate) fn edit_sheet(&self, request: &Value) -> Result<Edited> {
         let mut guard = lock(&self.session);
         let session = guard.as_mut().ok_or_else(not_ready)?;
         if session.build.is_none() {
@@ -364,6 +364,34 @@ impl Shared {
         // engines, so the sheet is asked of one engine instead of compared across all
         let mut answer = session.pool.request(0, &json!({ "cmd": "sheet.state" }))?;
         Ok(Edited { summary: answer["summary"].take(), state: answer["state"].take(), sheet: answer["sheet"].take(), ms: millis(began) })
+    }
+
+    /// Runs `work` with the engines while a build is open, holding them for as long as it takes.
+    pub(crate) fn with_build<T>(&self, work: impl FnOnce(&Pool) -> Result<T>) -> Result<T> {
+        let guard = lock(&self.session);
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        work(&session.pool)
+    }
+
+    /// Runs `work` with every engine, as node power and gem power do: the engines after engine 0 start for it and
+    /// stop again once nothing has needed them for a while. `wanted` is asked once the engines are free: false
+    /// gives up (a newer request came in meanwhile) and answers None.
+    pub(crate) fn with_power<T>(&self, wanted: impl FnOnce() -> bool, work: impl FnOnce(&Pool) -> Result<T>) -> Result<Option<T>> {
+        let mut guard = lock(&self.session);
+        if !wanted() {
+            return Ok(None);
+        }
+        let session = guard.as_mut().ok_or_else(not_ready)?;
+        if session.build.is_none() {
+            return Err(Error::new("no build is open"));
+        }
+        self.prepare_power(session)?;
+        let result = work(&session.pool);
+        self.power_done(session);
+        result.map(Some)
     }
 
     /// One request to engine 0 that doesn't touch the build, such as `gameart.map` (see gameart.rs). Holds the
@@ -501,21 +529,21 @@ impl Shared {
     }
 }
 
-/// The edits of PoB's Skills and Items tabs that the list view makes: skill groups, the Gem Options box, the item
-/// slots and the weapon set.
+/// The edits of PoB's Skills and Items tabs that the list view makes: skill groups, the Gem Options box, the flask
+/// and charm Activate boxes and the weapon set. Its item slots use the Stash's commands (items.rs), which do what a
+/// slot's dropdown does.
 const LIST_EDITS: &[&str] = &[
     "skills.group",
     "skills.newGroup",
     "skills.deleteGroup",
     "skills.deleteAll",
     "skills.options",
-    "items.equip",
     "items.activate",
     "items.weaponSet",
 ];
 
-/// The tooltips of the list view's dropdowns, with PoB's differences.
-const LIST_ASKS: &[&str] = &["gems.compare", "items.tooltip"];
+/// The tooltips of the list view's gem dropdowns, with PoB's differences; an item's is items.rs's `item_tooltip`.
+const LIST_ASKS: &[&str] = &["gems.compare"];
 
 /// A request: `args` (an object, or null for none) with `cmd` set.
 fn with_cmd(cmd: &str, args: Value) -> Result<Value> {

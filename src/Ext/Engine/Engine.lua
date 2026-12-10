@@ -46,12 +46,31 @@
 --   skills.deleteAll                        -> { summary, state }
 --   skills.options { sortByDPS?, sortStat?, defaultLevel?, defaultQuality?, showSupports?, showLegacy? }
 --                                           -> { summary, state }   the Gem Options box; see Ext/Engine/Groups.lua
---   items.equip    { slot, item }           -> { summary, state }   an item (0: none) into a slot, as its dropdown
+--   items.list    { loadout? }              -> { items, loadouts, loadout }   the build's items, as PoB's list of them
+--                                                              shows them for one choice of its loadout filter; see
+--                                                              Ext/Engine/Items.lua, also for how an item is named
+--   items.catalog { db }                    -> { items }       every unique ("unique") or rare template ("rare") PoB has
+--   items.db      { db, slot?, type?, league?, requirement?, obtainable?, searchMode?, search? }
+--                                           -> { db, names, filters, search, sorts? }   the names PoB's filters let
+--                                                              through, sorted by name, and the filters' choices
+--   items.power   { db, names, stat }       -> { stat, rows = { { name, value? } } }   the build's stat with each unique,
+--                                                              as the unique list's "Sort by" works it out
+--   items.tooltip { id | db, name | raw, slot? }  -> { lines, slots, item }   PoB's tooltip for an item of any list,
+--                                                              with what equipping it would change in each slot it
+--                                                              fits; with `slot`, as that slot's dropdown shows it
+--                                                              ("Equipping this item in <slot> will give you:");
+--                                                              changes nothing
+--   items.add     { db, name | raw }        -> { summary, state }   a copy into the build's items
+--   items.equip   { id | db, name | raw, slot?, second? }  -> { summary, state }   into a slot, or where Ctrl+click
+--                                                              (with Shift: `second`) puts it; id 0 with a slot
+--                                                              empties it, as "None" in the slot's dropdown
 --   items.activate { slot, on }             -> { summary, state }   a flask's or charm's Activate box
 --   items.weaponSet { set }                 -> { summary, state }   the Items tab's weapon set I or II
---   items.tooltip  { item, slot }           -> the item as Sheet.Items gives a slot's, with PoB's tooltip for it in
---                                                              that slot's dropdown: "Equipping this item in <slot>
---                                                              will give you:"
+--   items.delete  { id | unused | all }     -> { summary, state }   one of the build's items, the unused ones, or all
+--   items.sort                              -> { summary, state }   the build's items, with its list's Sort button
+--   items.shared  { file }                  -> { file, items }  the items shared between builds, in PoB's Settings.xml
+--   items.share   { file, id | db, name | raw }  -> { file, items }   adds one to them, and writes the file
+--   items.unshare { file, index, raw? }     -> { file, items }  takes one out of them, and writes the file
 --   tree.preview { id }                     -> { preview }     what allocating (or deallocating) a node would
 --                                                              change, as PoB's tooltip says; changes nothing
 --   gc                                      -> { heapMB }      full garbage collection; send it while idle
@@ -70,6 +89,7 @@ local Gems = LoadModule("Ext/Engine/Gems")
 local Journal = LoadModule("Ext/Engine/Journal")
 local Groups = LoadModule("Ext/Engine/Groups")
 local Slots = LoadModule("Ext/Engine/Slots")
+local Items = LoadModule("Ext/Engine/Items")
 
 local Engine = { NodePower = NodePower, Tree = Tree }
 
@@ -391,9 +411,43 @@ handlers["skills.options"] = function(request)
 	return edited()
 end
 
+handlers["items.list"] = function(request)
+	requireBuild()
+	return Items.List(build, request.loadout)
+end
+
+handlers["items.catalog"] = function(request)
+	requireBuild()
+	return Items.Catalog(build, request.db)
+end
+
+handlers["items.db"] = function(request)
+	requireBuild()
+	return Items.Db(build, request)
+end
+
+-- Not an edit: the build stays as it is
+handlers["items.power"] = function(request)
+	requireBuild()
+	return Items.Power(build, request)
+end
+
+-- Not an edit either: the numbers are a calculation of the build with the item in a slot
+handlers["items.tooltip"] = function(request)
+	requireBuild()
+	return Items.Tooltip(build, request)
+end
+
+handlers["items.add"] = function(request)
+	requireBuild()
+	Items.Add(build, request)
+	return edited()
+end
+
+-- The Stash's drop and Ctrl+click, and the list view's slot dropdowns
 handlers["items.equip"] = function(request)
 	requireBuild()
-	Slots.Equip(build, request.slot, request.item)
+	Items.Equip(build, request)
 	return edited()
 end
 
@@ -409,10 +463,30 @@ handlers["items.weaponSet"] = function(request)
 	return edited()
 end
 
--- Not an edit: the numbers are a calculation of the build with the item in the slot
-handlers["items.tooltip"] = function(request)
+handlers["items.delete"] = function(request)
 	requireBuild()
-	return Sheet.ItemTooltip(build, request.item, request.slot)
+	Items.Delete(build, request)
+	return edited()
+end
+
+handlers["items.sort"] = function()
+	requireBuild()
+	Items.Sort(build)
+	return edited()
+end
+
+-- The shared items are PoB's, not the build's: these change no build and go into no undo history
+handlers["items.shared"] = function(request)
+	return Items.Shared(request.file)
+end
+
+handlers["items.share"] = function(request)
+	requireBuild()
+	return Items.Share(build, request)
+end
+
+handlers["items.unshare"] = function(request)
+	return Items.Unshare(request)
 end
 
 handlers["sheet.state"] = function()

@@ -2,8 +2,10 @@
 --
 -- Module: Engine / Slots
 -- PoB's Items tab as its list of slots shows it: every slot, the item in it and the items its dropdown offers, the
--- flask and charm "Activate" boxes and the weapon set switch, and the edits those controls make (ItemSlotControl,
--- ItemsTab:ItemsTab). The edits go through the controls' own callbacks, so the rules and the undo steps are PoB's.
+-- flask and charm "Activate" boxes and the weapon set switch, and the edits the boxes and the switch make
+-- (ItemSlotControl, ItemsTab:ItemsTab). The edits go through the controls' own callbacks, so the rules and the undo
+-- steps are PoB's. Picking an item in a slot's dropdown, and its tooltip there, go through Ext/Engine/Items.lua
+-- (items.equip, items.tooltip), which the Stash uses too.
 -- spec/System/TestEngineLists_spec.lua checks them against those controls.
 --
 local t_insert = table.insert
@@ -12,10 +14,6 @@ local Slots = { }
 
 local function jsonArray(list)
 	return setmetatable(list, { __jsontype = "array" })
-end
-
-local function isWhole(value)
-	return type(value) == "number" and value == math.floor(value)
 end
 
 local function recalculate(build)
@@ -90,32 +88,6 @@ function Slots.Export(build)
 	return jsonArray(slots), jsonArray(stock)
 end
 
--- Puts an item into a slot as picking it in the slot's dropdown does; item 0 is "None". Only an item the dropdown
--- offers can go in.
-function Slots.Equip(build, slotName, itemId)
-	local itemsTab = build.itemsTab
-	local slot = slotAt(itemsTab, slotName)
-	itemId = tonumber(itemId)
-	if not isWhole(itemId) or itemId < 0 then
-		error("item is the id of one of the build's items, or 0 for none", 0)
-	end
-	local index = isValueInArray(slot.items, itemId)
-	if not index then
-		local item = itemsTab.items[itemId]
-		if not item then
-			error("the build has no item "..itemId, 0)
-		end
-		error(item.name.." can't go in "..(slot.label or slotName), 0)
-	end
-	if slot.selItemId == itemId then
-		return
-	end
-	-- As a click on the entry does
-	slot.selIndex = index
-	slot.selFunc(index, slot.list[index])
-	recalculate(build)
-end
-
 -- Ticks or unticks a flask's or charm's "Activate" box
 function Slots.Activate(build, slotName, on)
 	local slot = slotAt(build.itemsTab, slotName)
@@ -144,16 +116,6 @@ function Slots.WeaponSet(build, set)
 	end
 	build.itemsTab.controls["weaponSwap"..set].onClick()
 	recalculate(build)
-end
-
--- The item and the slot of an items.tooltip request: the tooltip PoB shows for that item in that slot's dropdown
-function Slots.TooltipFor(build, itemId, slotName)
-	local itemsTab = build.itemsTab
-	local item = itemsTab.items[tonumber(itemId) or -1]
-	if not item then
-		error("the build has no item "..tostring(itemId), 0)
-	end
-	return itemsTab, item, slotAt(itemsTab, slotName)
 end
 
 return Slots
