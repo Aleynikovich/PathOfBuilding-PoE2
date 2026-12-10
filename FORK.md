@@ -20,6 +20,11 @@ upstream has them, so they never conflict in the nightly merge.
 3. If they pass, fast-forwards `main`. If the merge conflicts or the tests fail,
    `main` is left alone and an issue titled "Upstream sync needs attention" is opened.
 
+`main` takes changes only through pull requests with one approval (the ruleset "main: changes come in through
+pull requests"), without force pushes or deletion. Repository admins and deploy keys bypass it. The sync pushes
+with a deploy key for that reason: its private half is the secret `SYNC_DEPLOY_KEY` (see the top of
+`fork-sync.yml`).
+
 Manual sync:
 
 ```

@@ -3,11 +3,13 @@
 #  - main gets upstream/dev merged in, but only after the tests pass on the merge
 # On a merge conflict or failing tests, main is left alone and an issue is opened.
 #
-# Pushing upstream commits that change .github/workflows needs a token with the
-# "workflow" permission, which the default GITHUB_TOKEN lacks. Add a fine-grained
-# personal access token for this repo (Contents, Workflows, Issues: read & write)
-# as the repository secret SYNC_TOKEN. Without it, syncs still work until upstream
-# touches a workflow file.
+# main only takes pull requests (a ruleset), which admins and deploy keys bypass.
+# GitHub Actions' own token can't bypass it in a personal repository, so the sync
+# pushes with a deploy key: the repository secret SYNC_DEPLOY_KEY, the private half
+# of a deploy key with write access (Settings > Deploy keys). A deploy key can also
+# push upstream commits that change .github/workflows, which the default token can't.
+# Without the secret the sync falls back to the default token: dev and the test
+# branch still get pushed, but fast-forwarding main fails.
 name: Sync upstream
 on:
   schedule:
@@ -32,7 +34,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.SYNC_TOKEN || github.token }}
+          ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }}
       - name: Mirror upstream/dev and merge it into a test branch
         id: merge
         run: |
@@ -58,7 +60,7 @@ jobs:
           fi
       - name: Explain a push failure
         if: failure()
-        run: echo "::error::Push failed. If upstream changed files under .github/workflows, add the SYNC_TOKEN secret (see the top of fork-sync.yml)."
+        run: echo "::error::Push failed. Check the SYNC_DEPLOY_KEY secret and its deploy key (see the top of fork-sync.yml)."
 
   test:
     needs: merge
@@ -77,10 +79,10 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.SYNC_TOKEN || github.token }}
+          ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }}
       - name: Fast-forward main, or report what needs attention
         env:
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
           STATUS: ${{ needs.merge.outputs.status }}
           TEST_RESULT: ${{ needs.test.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -88,7 +90,10 @@ jobs:
           set -eu
           if [ "$STATUS" = merged ] && [ "$TEST_RESULT" = success ]; then
             git fetch origin sync/upstream
-            git push origin refs/remotes/origin/sync/upstream:refs/heads/main
+            if ! git push origin refs/remotes/origin/sync/upstream:refs/heads/main; then
+              echo "::error::Pushing main failed. main takes pull requests only; the sync needs the SYNC_DEPLOY_KEY secret (see the top of fork-sync.yml)."
+              exit 1
+            fi
             git push origin --delete sync/upstream
             exit 0
           fi
