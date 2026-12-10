@@ -25,8 +25,8 @@ LICENCE_READ_AS = {"oozextract": "labelled MIT; a port of ooz, so read as GPL-3.
 
 HEADER = f"""Path of Slop: third-party notices
 
-path-of-slop.exe is built from the libraries below. Path of Building's own code and the parts it bundles
-(LuaJIT, libcurl, fonts and so on) are listed in LICENSE.md.
+path-of-slop.exe is built from the libraries below, LuaJIT and luautf8 included. Path of Building's own code
+and the parts it bundles (libcurl, fonts and so on) are listed in LICENSE.md.
 
 The program includes the oozextract crate, which unpacks the game's files. oozextract is labelled MIT, but it
 is a port of ooz, which is under the GNU General Public License, version 3 or later. So path-of-slop.exe as a
@@ -81,8 +81,15 @@ def crates() -> list[str]:
         for dep in nodes[current]["deps"]:
             if any(kind["kind"] is None for kind in dep["dep_kinds"]):
                 todo.append(dep["pkg"])
+    # Native code built into the program by the engine crate's build script (app/engine/build.rs), which the
+    # normal-dependency walk above doesn't reach: LuaJIT (its source is carried by the luajit-src crate) and luautf8
+    luajit = next(p for p in meta["packages"] if p["name"] == "luajit-src")
+    native = [
+        entry("LuaJIT 2.1 (luajit-src", luajit["version"].split("+")[0] + ")", "MIT", "https://luajit.org", pathlib.Path(luajit["manifest_path"]).parent / "luajit2"),
+        entry("luautf8", "vendored from starwing/luautf8", "MIT", "https://github.com/starwing/luautf8", APP / "engine" / "vendor" / "luautf8"),
+    ]
     shipped = sorted((packages[i] for i in seen if packages[i]["source"] is not None), key=lambda p: (p["name"], p["version"]))
-    return [
+    return native + [
         entry(p["name"], p["version"], p["license"] or "", p.get("repository") or "", pathlib.Path(p["manifest_path"]).parent)
         for p in shipped
     ]

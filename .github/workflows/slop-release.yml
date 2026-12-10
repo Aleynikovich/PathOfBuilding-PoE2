@@ -51,9 +51,10 @@ jobs:
           Copy-Item app\target\release\path-of-slop.exe $out
           # The same layout as a checkout, which is what the engines are tested in
           Copy-Item -Recurse src "$out\src"
-          Copy-Item -Recurse runtime "$out\runtime"
-          # PoB's classic window and its updater stay out: the classic window, with LiveSync, runs from a clone
-          Remove-Item -LiteralPath "$out\runtime\Path{space}of{space}Building-PoE2.exe", "$out\runtime\Update.exe"
+          # Only PoB's pure-Lua modules: LuaJIT and lua-utf8 are inside path-of-slop.exe, and PoB's classic window
+          # (with its DLLs and updater) runs from a clone, not from this zip
+          New-Item -ItemType Directory -Force "$out\runtime" | Out-Null
+          Copy-Item -Recurse runtime\lua "$out\runtime\lua"
           Copy-Item manifest.xml, LICENSE.md, THIRD-PARTY-NOTICES.txt, app\licenses\GPL-3.0.txt $out
           @"
           Path of Slop $version
