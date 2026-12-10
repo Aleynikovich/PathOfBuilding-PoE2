@@ -100,6 +100,7 @@ export const UI_PICTURES = {
   "title-l": CO + "WindowTitleBarLeft", // 144x72
   "title-m": CO + "WindowTitleBarMiddle",
   "title-r": CO + "WindowTitleBarRight",
+  cross: IN + "Cross", // 72x72, the red cross for closing a window
   "claw-lt": IN + "Gemcutting/GemcuttingClawLTop", // 120x104
   "claw-rt": IN + "Gemcutting/GemcuttingClawRTop",
   "claw-lb": IN + "Gemcutting/GemcuttingClawLBot", // 120x92
