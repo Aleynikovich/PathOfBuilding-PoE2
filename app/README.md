@@ -119,6 +119,19 @@ The window keeps its own data in `%LOCALAPPDATA%\io.github.aleynikovich.pathofsl
 preferences (in the web view's storage) and the cache of the game's pictures (`gameart\`). Builds stay where
 PoB keeps them.
 
+#### On Linux (in progress, issue #2)
+
+The window and the engines build and run on Ubuntu 24.04: a build opens, the tree draws, and node power gives the
+same numbers as on Windows. So far that has been checked in a container without a GPU, not on a desktop. Besides
+Rust, it needs:
+
+- Node.js 22 or newer, from nodejs.org or nvm. Ubuntu's own package (Node 18) is too old for Vite.
+- Tauri's system packages: `sudo apt install build-essential pkg-config curl file libwebkit2gtk-4.1-dev
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`.
+
+LuaJIT and `lua-utf8` need no installing: they are built into the program (see above). Then `npm install` and
+`npm run app` as above.
+
 ### How it is built
 
 - `src-tauri/` (Rust) is the program. `main.rs` holds the commands the window can send; `session.rs` owns the
@@ -379,11 +392,12 @@ changed file is an error, never a crash.
   changing class or ascendancy, and a build's other tree specs. The build is calculated with them as saved.
 - The pictures need Path of Exile 2 installed on the same PC. The standalone (non-Steam) client's files, which
   are in one `Content.ggpk`, can't be read yet; without the game the panes show text.
-- Windows is the only platform the window has been run on.
+- Windows is the only platform the window has been used on. On Linux it builds, opens a build and draws the tree
+  (Ubuntu 24.04, in a container without a GPU); the rest is issue #2, macOS is issue #4.
 - A node power run can't be stopped. An edit made while one is running waits for it to finish.
 - Node power and the gem picker's rankings are split across engines. Item comparisons are not.
 - Pinning is Windows only. LuaJIT and `lua-utf8` are built into the program on every platform, so nothing has
-  to be installed; only the engine crate has been built and tested on Linux so far.
+  to be installed.
 - If upstream changes how PowerBuilder walks the tree, the slicing may stop matching. The spec catches
   that, and the nightly sync then leaves `main` alone and opens an issue.
 

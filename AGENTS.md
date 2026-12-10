@@ -62,7 +62,8 @@ How the window works, and what it can't do yet: `app/README.md`. The fork's feat
 
 ## Commands
 
-Windows only. Needs Node.js LTS and Rust (stable, MSVC). From `app/`:
+Windows. Needs Node.js LTS and Rust (stable, MSVC). Linux is in progress (issue #2): what it needs is in
+`app/README.md` under "On Linux". From `app/`:
 
 ```
 npm install
