@@ -19,6 +19,9 @@ What it does today:
   The build the tests use is always listed as "Sample build".
 - **Keeps the build's numbers in view.** The Stats pane is PoB's sidebar of stats, with the main skill above
   it and, for DPS, life, energy shield, mana and effective HP, the change against the build as it was opened.
+  When PoB splits the main skill into parts (Hexblast's "Curse at least half expired", a secondary explosion),
+  "Skill part" under the main skill lists them by name, as PoB's sidebar does; choosing one recalculates the
+  build, the Calcs pane included, and is saved with the build as PoB saves it.
 - **Shows the parts of the build side by side.** The window is a workspace of seven panes: Stats, Gear, Tree,
   Skills, Best next nodes, Calcs and Config. The first arrangement is chosen from the width of the window.
   Stats starts as a column on the left. On the widest screens every other pane has its own column too; with
@@ -78,9 +81,9 @@ What it does today:
 - **Edits the tree**: click a node to allocate it with the path to it, click an allocated node to remove it and
   what only it connects. Str/Dex/Int above the tree sets what the "+5 to any Attribute" nodes on a new path
   become.
-- **One undo history.** Tree edits, gem edits and configuration changes share one history: Undo (`Ctrl+Z`) and
-  redo (`Ctrl+Y` or `Ctrl+Shift+Z`) step through them in the order they were made. Reset goes back to the build
-  as opened.
+- **One undo history.** Tree edits, gem edits, the main skill and its part, and configuration changes share one
+  history: Undo (`Ctrl+Z`) and redo (`Ctrl+Y` or `Ctrl+Shift+Z`) step through them in the order they were made.
+  Reset goes back to the build as opened.
 - **Gear**: the build's equipment as the game's inventory. The paper doll shows both weapon sets (the one PoB's
   calculation uses is marked), each item's art at its own size on a slot tinted by its rarity, rune sockets,
   the flasks and charms (a charm beyond the slots the belt gives is shown locked) and the tree's jewel sockets.
@@ -197,8 +200,8 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   node with position, text and artwork, the connections, what is allocated, how to reach the rest),
   `tree.alloc`, `tree.dealloc`, and `tree.preview` (what allocating or removing one node would change, for the
   tooltip). `src/Ext/Engine/Sheet.lua`: `sheet` (skills, items, the inventory, configuration, calcs),
-  `skills.main`, `config.set`. `src/Ext/Engine/Gems.lua`: `gems.catalog`, `gems.candidates`, `gems.run`,
-  `gems.tooltip` and the gem edits `skills.setGem`, `skills.gem` and `skills.removeGem`. `undo` and `redo` go
+  `skills.main`, `skills.part`, `config.set`. `src/Ext/Engine/Gems.lua`: `gems.catalog`, `gems.candidates`,
+  `gems.run`, `gems.tooltip` and the gem edits `skills.setGem`, `skills.gem` and `skills.removeGem`. `undo` and `redo` go
   through one journal of the edits to the tree, the gems and the configuration
   (`src/Ext/Engine/Journal.lua`). And `save`. A change goes to every engine that runs, so they keep holding the
   same build and nothing is loaded again; after each change the window takes the summary, the tree state and the
@@ -461,8 +464,8 @@ Lua side (`src/Ext/Engine/`, runs inside each engine):
   tells PoB the real size of each image, which PoB's layout of the tree's connections depends on.
 - `Engine.lua` answers JSON requests: `load` a build's XML, `summary`, `save`, `power.plan`, `power.run`,
   `power.stats`, `tree`, the tree edits and `tree.preview`, `sheet` and its edits (`skills.main`,
-  `config.set`, the gem edits), `undo` and `redo`, the `gems.` requests, the `gameart.` requests, `gc`, `mem`. The
-  list is at the top of the file.
+  `skills.part`, `config.set`, the gem edits), `undo` and `redo`, the `gems.` requests, the `gameart.` requests,
+  `gc`, `mem`. The list is at the top of the file.
 - `Tree.lua` gives the passive tree as plain data, with the artwork PoB draws each part with and where, and
   makes the edits, with upstream's `PassiveSpec` doing the allocating, so the rules are PoB's. It also works
   out what a node would change, from PoB's own node tooltip, without touching the build. And it makes every
@@ -522,7 +525,8 @@ passive ids for PoB's 1.0 tree (see `FORK.md`, fork fixes).
   artwork), edits do what a click in PoB does, a saved build loads again with its edits, and the preview of a
   node is what PoB's tooltip says and changes nothing.
 - `spec/System/TestEngineSheet_spec.lua` (same): the sidebar, skills, items, Calcs sections and configuration
-  options are the ones PoB shows, and setting the main skill or an option does what PoB's own controls do.
+  options are the ones PoB shows, and setting the main skill, its part or an option does what PoB's own controls
+  do, with undo.
 - `spec/System/TestEngineGameArt_spec.lua` (same): the art map from made-up tables, and that tables which
   don't match their layout are refused.
 - `spec/System/TestEngineGems_spec.lua` (same): the rankings equal PoB's own gem list, a gem put in gives the

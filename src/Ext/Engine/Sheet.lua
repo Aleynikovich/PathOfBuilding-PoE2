@@ -91,8 +91,33 @@ local function weaponSets(build, group)
 	return jsonArray(#sets > 0 and sets or all)
 end
 
+-- The parts PoB splits a skill into (grantedEffect.parts: Hexblast's "Curse at least half expired", a secondary
+-- explosion), as its sidebar lists them under the main skill when there are two or more (Build:RefreshSkillSelectControls):
+-- their names, the one chosen, counted from 1, and the skill's effect. Nil for a skill of one part.
+local function skillParts(activeSkill)
+	local effect = activeSkill and activeSkill.activeEffect
+	local parts = effect and effect.grantedEffect and effect.grantedEffect.parts
+	if not parts or #parts < 2 or not effect.srcInstance then
+		return nil
+	end
+	local names = { }
+	for index, part in ipairs(parts) do
+		names[index] = tostring(part.name or index)
+	end
+	return jsonArray(names), m_min(#parts, effect.srcInstance.skillPart or 1), effect
+end
+
+-- The skill the sidebar's numbers are for: the main group's main active skill, as PoB's sidebar picks it
+local function mainActiveSkill(build)
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	local list = group and group.displaySkillList
+	return list and list[group.mainActiveSkill or 1]
+end
+
 -- Skill groups in PoB's order. `main` marks the group the sidebar's numbers are for.
 --   group: index, label, slot?, enabled, main, gems,
+--          parts?, part?   on the main group only, when its main skill has two parts or more (skillParts above): the
+--                      names of the parts, and the one the numbers are for, counted from 1
 --          source?     PoB's group.source, what grants the skill: "Item:<item id>:<item name>", "Tree:<node id>",
 --                      "Default Attack" (a weapon's own attack), "Explode" or "Thorns"; absent for gems the build put in
 --          weaponSets  see weaponSets() above
@@ -139,12 +164,18 @@ function Sheet.Skills(build)
 				lines = Sheet.GemTooltip(build, gem),
 			})
 		end
+		local parts, part
+		if index == build.mainSocketGroup then
+			parts, part = skillParts(mainActiveSkill(build))
+		end
 		t_insert(groups, {
 			index = index,
 			label = group.displayLabel or group.label or "",
 			slot = group.slot,
 			enabled = group.enabled and true or false,
 			main = index == build.mainSocketGroup,
+			parts = parts,
+			part = part,
 			source = group.source,
 			weaponSets = weaponSets(build, group),
 			fullDPS = group.includeInFullDPS and group.enabled and true or false,
@@ -486,6 +517,30 @@ function Sheet.SetMainSkill(build, index)
 	-- Right-clicking a group in PoB's list adds an undo state to the Skills tab
 	if build.mainSocketGroup ~= index then
 		build.mainSocketGroup = index
+		build.skillsTab:AddUndoState()
+	end
+	build.modFlag = true
+	build.buildFlag = true
+	runCallback("OnFrame")
+end
+
+-- Chooses the part of the main skill the numbers are for, as PoB's sidebar does: it is kept on the skill's gem
+-- (srcInstance.skillPart), which the build saves as the gem's skillPart. PoB's Calcs tab keeps a part of its own
+-- (skillPartCalcs), with a control the window doesn't have: it follows, so that the Calcs pane shows the same part.
+-- PoB's sidebar adds no undo state for it; this adds one to the Skills tab, so that undo takes it back.
+function Sheet.SetSkillPart(build, part)
+	local names, chosen, effect = skillParts(mainActiveSkill(build))
+	if not names then
+		error("the main skill has no parts to choose from", 0)
+	end
+	part = tonumber(part)
+	if not part or part ~= math.floor(part) or part < 1 or part > #names then
+		error("the main skill has no part "..tostring(part)..": it has "..#names, 0)
+	end
+	local gem = effect.srcInstance
+	if chosen ~= part or m_min(#names, gem.skillPartCalcs or 1) ~= part then
+		gem.skillPart = part
+		gem.skillPartCalcs = part
 		build.skillsTab:AddUndoState()
 	end
 	build.modFlag = true
