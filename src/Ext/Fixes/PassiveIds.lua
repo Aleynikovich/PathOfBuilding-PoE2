@@ -1,8 +1,9 @@
 -- Path of Slop #68: the game's passive ids on PoB's 1.0 tree
 --
 -- Take this fix out when upstream's TreeData/1_0/tree.lua has the game's ids (a nightly merge will bring them once
--- upstream fixes its exporter): delete this file and PassiveIds_1_0.lua, the line that calls it in Fixes.lua, and its
--- entry in FORK.md. spec/System/TestSlopFix68_spec.lua should then pass without them.
+-- upstream fixes its exporter). First take out the line that calls it in Fixes.lua and check that the tree and export
+-- tests of spec/System/TestSlopFix68_spec.lua still pass; then delete this file, PassiveIds_1_0.lua, that spec and
+-- the fix's entry in FORK.md.
 --
 -- PoB's 1.0 tree is made from GGG's published tree file by Export/Scripts/passivetree_ggg.lua, which gives each node
 -- its name as its stringId ("Shock Chance") where the game's id belongs (PassiveSkills.Id, "lightning14"). PoB's

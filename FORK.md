@@ -83,8 +83,8 @@ fix comes out when a nightly merge brings upstream's own fix for the same thing.
   build planner wrote names the game can't find. The fix puts the game's ids on the tree's nodes as the tree
   loads, from `PassiveIds_1_0.lua`. That table comes from the game's own `PassiveSkills` table (game version
   1.0.0), made by `app/gameart/examples/passive_ids.rs`; its header says how to make it again. Take the fix out
-  when upstream's `src/TreeData/1_0/tree.lua` has the game's ids: delete the two files and the line in
-  `Fixes.lua`. Spec: `spec/System/TestSlopFix68_spec.lua`.
+  when upstream's `src/TreeData/1_0/tree.lua` has the game's ids; the top of `PassiveIds.lua` says how. Spec:
+  `spec/System/TestSlopFix68_spec.lua`.
 
 ## Running the tests locally
 
