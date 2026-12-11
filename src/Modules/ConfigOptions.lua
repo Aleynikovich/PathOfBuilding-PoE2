@@ -2326,5 +2326,6 @@ Huge sets the radius to 11.
 }
 
 addQuestModsRewardsConfigOptions(configSettings)
+LoadModule("Ext/Data1_0/Tune/SupportsConfig", configSettings) -- Path of Slop #65
 
 return configSettings
