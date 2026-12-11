@@ -96,7 +96,7 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
     about two and a half minutes.
   - Mace, Spear and Quarterstaff skills (#62): `Tune/Maces.lua`, `Tune/Spears.lua` and `Tune/Quarterstaffs.lua` add
     the attack time 1.0 adds to 23 of these skills (the export leaves it out; the values come from the 1.0.0.1
-    client), and map the stats 1.0 added or renamed for Rake, Tasalio's Charge, Glacial Cascade, Flicker Strike,
+    client), and map the 1.0 stats PoB didn't read for Rake, Tasalio's Charge, Glacial Cascade, Flicker Strike,
     Twister and a few more. Spec: `spec/System/TestSlopData1_0_Melee_spec.lua`.
 
 ## Fork fixes
