@@ -73,12 +73,16 @@ npm run build                     # type check (tsc) and bundle: what CI runs
 cargo test --release --workspace  # Rust tests: what CI runs
 ```
 
-Lua specs, with Docker running, from Git Bash at the repository root (CI runs all of them):
+Lua specs, with Docker running, from Git Bash at the repository root:
 
 ```
-MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/workdir" -w /workdir \
+MSYS_NO_PATHCONV=1 docker run --rm --memory=2g -v "$(pwd -W):/workdir" -w /workdir \
   ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest busted --lua=luajit ../spec/System/TestEngineGems_spec.lua
 ```
+
+Locally, run only the specs your change touches, one container at a time: several agents often share one PC. CI
+runs the whole suite and builds the window on every pull request, whatever its base, so push and read the checks
+(`gh api repos/Aleynikovich/path-of-slop/commits/<sha>/check-runs`) instead of running everything yourself.
 
 Environment: `POE2_PATH` points at the game if it isn't found in Steam; `POB_ENGINES=4` limits the engines.
 Without the game, the game-art tests pass without doing anything and the window shows text.

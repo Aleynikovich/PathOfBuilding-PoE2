@@ -5,8 +5,8 @@ on:
   push:
     branches: [ main ]
     paths: [ 'app/**', 'src/Ext/**', '.github/workflows/slop-app.yml' ]
+  # Every pull request, whatever its base
   pull_request:
-    branches: [ main ]
     paths: [ 'app/**', 'src/Ext/**', '.github/workflows/slop-app.yml' ]
   workflow_dispatch:
 permissions:
