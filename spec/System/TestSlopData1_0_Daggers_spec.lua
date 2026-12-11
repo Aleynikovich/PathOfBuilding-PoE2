@@ -229,6 +229,37 @@ describe("1.0 dagger skills", function()
 		assert.are.equals(16, player.output.AreaOfEffectRadius)
 	end)
 
+	it("shows each Configuration option for its skills", function()
+		local configSettings = LoadModule("Modules/ConfigOptions")
+		local count = 0
+		for _, option in ipairs(configSettings) do
+			if option.var == "conditionAmbushing" then
+				count = count + 1
+			end
+		end
+		-- #66's "Is the Attack Ambushing?", once
+		assert.are.equals(1, count)
+		local function shown(var)
+			return build.configTab.varControls[var]:IsShown()
+		end
+		dualKnives()
+		useSkill("Viper Strike 15/0  1")
+		assert.is_true(shown("multiplierDarknessExpended"))
+		assert.is_false(shown("multiplierJaggedEdgeShards"))
+		assert.is_false(shown("conditionEnemyEngulfedInDarkness"))
+		-- Nothing of Viper Strike's depends on Ambushing, until the Darkness does
+		assert.is_false(shown("conditionAmbushing"))
+		setConfig({ multiplierDarknessExpended = 30 })
+		assert.is_true(shown("conditionAmbushing"))
+		setConfig({ multiplierDarknessExpended = 0 })
+		useSkill("Blade of Night 20/0  1")
+		assert.is_true(shown("conditionEnemyEngulfedInDarkness"))
+		useSkill("Cobra Lash 20/0  1")
+		assert.is_true(shown("conditionAmbushing"))
+		useSkill("Jagged Edge 20/0  1")
+		assert.is_true(shown("multiplierJaggedEdgeShards"))
+	end)
+
 	-- The owner's test build: GuyThatDies' "[1.0] The ULTIMATE Shadow Leveling Build", the Act 5-6 variant, at character
 	-- level 65 with level 15 gems. Its numbers are PoB's breakdown, worked out by hand below; they change only when a
 	-- calculation of the build changes.
