@@ -1118,6 +1118,7 @@ end
 for id, gem in pairs(toAddGems) do
     data.gems[id] = gem
 end
+data1_0.gemNames(data.gems, data.gemForBaseName) -- Path of Slop #58
 
 -- Resolve exported default-attack gem IDs once. Keep missing entries as false so
 -- later entries are still processed when a skill is not implemented yet.

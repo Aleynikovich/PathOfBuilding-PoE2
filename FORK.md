@@ -83,8 +83,10 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   that export changed are there. `Overlay.lua` loads them over PoB's own while PoB starts: an entry with the same
   id replaces PoB's, a new one is added, and PoB's entries that 1.0 dropped stay, so older builds still load. It
   also adds the skill types 1.0 names, and makes `Hit`, `Strike` and `TriggersOtherSkill` stand for PoB's
-  `Damage`, `MeleeSingleTarget` and `Triggers`, which 1.0 renamed. The stat describer (gem tooltips) and the trade
-  helpers read 1.0's stat description files where the export has them. The hooks are a few lines marked
+  `Damage`, `MeleeSingleTarget` and `Triggers`, which 1.0 renamed. Where 1.0 gives one name to several gems (a
+  unique item's or an ascendancy's own Withering Presence, Herald of Ash or Leylines, the weapon variants of Parry),
+  the name finds the gem itself, the same one on every start; the other versions stay for what grants them. The stat
+  describer (gem tooltips) and the trade helpers read 1.0's stat description files where the export has them. The hooks are a few lines marked
   `-- Path of Slop #58` in `src/Modules/Data.lua`, `src/Modules/StatDescriber.lua` and
   `src/Classes/TradeHelpers.lua`.
   - The exported files are never edited by hand, so a fresh export can replace them. Hand-made changes go in

@@ -130,6 +130,34 @@ describe("1.0 data", function()
 		end
 	end)
 
+	it("finds each gem by its name, also where 1.0 gives the name to more than one gem", function()
+		local gemsDir = "Metadata/Items/Gems/"
+		-- 1.0 also has unique items' and ascendancies' own versions of these gems, under the same name: the name gives
+		-- the gem itself
+		for name, gemId in pairs({
+			["withering presence"] = "SkillGemWitheringPresence",
+			["herald of ash"] = "SkillGemHeraldOfAsh",
+			["herald of ice"] = "SkillGemHeraldOfIce",
+			["herald of thunder"] = "SkillGemHeraldOfThunder",
+			["leylines"] = "SkillGemLeylines",
+			["conductive runes"] = "SkillGemConductiveRunes",
+			["fragments of the past"] = "SkillGemFragmentsOfThePast",
+			["remnants of kalguur"] = "SkillGemRemnantsOfKalguur",
+			-- weapon variants and others of one kind: the first by id, on every start
+			["parry"] = "SkillGemParry",
+			["sword slash"] = "SkillGemPlayerDefault1HSword",
+			["dagger stab"] = "SkillGemPlayerDefaultDagger",
+			["storm caster"] = "SkillGemByrnabasTornadoCold",
+		}) do
+			assert.are.equals(gemsDir .. gemId, data.gemForBaseName[name], name)
+		end
+		local err, gemData = build.skillsTab:FindSkillGem("Withering Presence")
+		assert.is_nil(err)
+		assert.are.equals(gemsDir .. "SkillGemWitheringPresence", gemData.id)
+		-- Apron of Emiran's own Withering Presence is still there for what grants it
+		assert.are.equals(gemsDir .. "SkillGemUniqueWitheringPresence", data.gemForSkill[data.skills["UniqueWitheringPresencePlayer"]])
+	end)
+
 	it("knows the skill types 1.0 names", function()
 		for _, name in ipairs({ "CanGainGlory", "ThrowsTrap", "GrantsStealth", "AppliesCoating" }) do
 			assert.is_number(SkillType[name], name)
