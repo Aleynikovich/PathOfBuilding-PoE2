@@ -16,6 +16,8 @@
 --   tree                                    -> { version, nodes, links, art, classStart, state }   see Ext/Engine/Tree.lua
 --   sheet                                   -> { sheet = { skills, items, inventory, config, calcs } }   see Ext/Engine/Sheet.lua
 --   skills.main  { index }                  -> { summary, state }                             the group the numbers are for
+--   skills.part  { part }                   -> { summary, state }   the part of the main skill the numbers are for,
+--                                                              counted from 1; sheet lists the parts on the main group
 --   config.set   { var, value? }            -> { summary, state }   one option of the Configuration tab
 --   sheet.state                             -> { summary, state, sheet }
 --   tree.state                              -> { state }
@@ -275,6 +277,12 @@ end
 handlers["skills.main"] = function(request)
 	requireBuild()
 	Sheet.SetMainSkill(build, request.index)
+	return edited()
+end
+
+handlers["skills.part"] = function(request)
+	requireBuild()
+	Sheet.SetSkillPart(build, request.part)
 	return edited()
 end
 

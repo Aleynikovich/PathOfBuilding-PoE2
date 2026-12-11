@@ -103,6 +103,11 @@ async fn set_main_skill(shared: State<'_, Arc<Shared>>, index: u32) -> Result<Ed
 }
 
 #[tauri::command]
+async fn set_skill_part(shared: State<'_, Arc<Shared>>, part: u32) -> Result<Edited, String> {
+    blocking(&shared, move |shared| shared.set_skill_part(part)).await
+}
+
+#[tauri::command]
 async fn set_config(shared: State<'_, Arc<Shared>>, var: String, value: serde_json::Value) -> Result<Edited, String> {
     blocking(&shared, move |shared| shared.set_config(&var, value)).await
 }
@@ -232,7 +237,7 @@ fn main() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, reload_build, save_build, edit_tree, node_power, tree_art, game_art, set_main_skill, set_config, preview_node, close_popout, gem_catalog, gem_power, gem_tooltip, set_gem, edit_gem, remove_gem])
+        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, reload_build, save_build, edit_tree, node_power, tree_art, game_art, set_main_skill, set_skill_part, set_config, preview_node, close_popout, gem_catalog, gem_power, gem_tooltip, set_gem, edit_gem, remove_gem])
         .run(tauri::generate_context!())
         .expect("the window couldn't be opened");
 }

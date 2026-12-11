@@ -181,6 +181,11 @@ export interface SkillGroup {
   /** The group counts towards Full DPS: it is ticked for it and enabled. */
   fullDPS: boolean;
   gems: Gem[];
+  /** On the main group only, when its main skill has two parts or more (Hexblast's "Curse at least half expired", a
+   *  secondary explosion): the names of the parts, as PoB's sidebar lists them, and the one the numbers are for,
+   *  counted from 1. */
+  parts?: string[];
+  part?: number;
 }
 
 /** A weapon set: the third comes with "Gain an additional Weapon Set". */
@@ -549,6 +554,8 @@ export const api = {
     return invoke<Power | null>("node_power", { stat, maxDepth, ticket, onPart: parts });
   },
   setMainSkill: (index: number) => invoke<Edited>("set_main_skill", { index }),
+  /** Chooses the part of the main skill the numbers are for (`SkillGroup.parts`, counted from 1). Undo takes it back. */
+  setSkillPart: (part: number) => invoke<Edited>("set_skill_part", { part }),
   /** `value`: true or false for a check, a number or "" (empty) for a number, the 1-based choice for a list. */
   setConfig: (name: string, value: boolean | number | "") => invoke<Edited>("set_config", { var: name, value }),
   gemCatalog: () => invoke<GemCatalog>("gem_catalog"),
