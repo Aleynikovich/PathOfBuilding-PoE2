@@ -17,6 +17,13 @@ What it does today:
 
 - **Opens builds** from the folders PoB saves to, from a build file anywhere, or from a pasted build code.
   The build the tests use is always listed as "Sample build".
+- **Opens the game's build planner files** (`.build`, JSON), from a file or pasted into the code box. One file is
+  one build: class and ascendancy (matched by name, ignoring case), passives with their weapon sets, skill
+  groups with supports, and items on their slots (read from the file's item text: all mods become explicit
+  mods). Anything PoB can't take (a gem, ascendancy, passive or item it doesn't know, a passive that doesn't
+  connect to the class) is shown after opening and written into the build's Notes. A guide of several files
+  (stages) opens one file at a time; making loadouts of them is not done. The work is `buildfile` in
+  `src/Ext/Engine/BuildFile.lua`; the Rust side hands the file to it and loads the XML it returns.
 - **Keeps the build's numbers in view.** The Stats pane is PoB's sidebar of stats, with the main skill above
   it and, for DPS, life, energy shield, mana and effective HP, the change against the build as it was opened.
   When PoB splits the main skill into parts (Hexblast's "Curse at least half expired", a secondary explosion),
@@ -147,6 +154,12 @@ Rust, it needs:
 
 LuaJIT and `lua-utf8` need no installing: they are built into the program (see above). Then `npm install` and
 `npm run app` as above.
+
+Checking the window on Linux needs no window of your own: `app/tools/window-shot` draws it on a hidden X
+display (Xvfb) and saves a picture at each width you ask for, and `app/tools/window-drive` drives it over
+WebDriver, which also works there. Both need a few packages; each says which when they are missing. Neither
+uses your own screen. `window-shot` gives the window a fresh data folder of its own each run; `window-drive`
+uses your real one, so it opens your own build and arrangement (`--forget-layouts` drops the arrangement).
 
 ### How it is built
 
@@ -538,7 +551,19 @@ passive ids for PoB's 1.0 tree (see `FORK.md`, fork fixes).
   addresses may open a pop-out window, and the bookkeeping that keeps a closing pop-out from hanging the app;
   the `pob-gameart` crate (finding the install, the index, bundles, pictures, the cache) and the `gameart`
   address scheme.
-- The window itself has no automated tests. It was checked by hand, driving the real window.
+- `npm test` in `app/` (vitest; CI runs it, `.github/workflows/slop-app.yml`): the window's own logic, which
+  nothing used to check. The arrangement each width starts with and where a closed pane goes back; the saved
+  layouts, including the one that came before layouts and the panes the app starts without; the ranking of
+  nodes and what the tree's search finds; the gem picker's sums, its tab order and its list of blocks. And that
+  every command the window asks for in `src/api.ts`, with the arguments it gives it, is a command the program
+  answers in `src-tauri/src/main.rs`, and the other way round: a window that asks for something else fails when
+  it is clicked and not before.
+- What the window looks like on screen is still checked by hand, with a real window:
+  - `app/tools/window-shot` takes a picture of the window at a list of widths under Xvfb (needs `xvfb`,
+    `imagemagick` and `xdotool`), for a quick look at how a change sits next to the game's own screens.
+  - `app/tools/window-drive` drives a real window over WebDriver (needs `tauri-driver` and WebKit's
+    `WebKitWebDriver`): click, hover, keys, JavaScript and screenshots, in steps given on the command line. It
+    is what says what a pane shows after a click, rather than just what it shows at the start.
 
 ## Limits
 
