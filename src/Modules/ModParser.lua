@@ -6386,6 +6386,7 @@ specialModList["immune to (.-) w?h?i[lf]e? (.*)"] = = function(_, debuff, cond)
 	end
 end
  ]]
+LoadModule("Ext/Fixes/ModParser1_0")({ mod = mod, flag = flag, modNameList = modNameList, modTagList = modTagList, preFlagList = preFlagList, specialModList = specialModList }) -- Path of Slop #66
 LoadModule("Ext/Fixes/Fixes").SpecialMods(specialModList, mod, flag) -- Path of Slop #60
 local oldList = specialModList
 specialModList = { }
