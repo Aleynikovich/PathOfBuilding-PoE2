@@ -145,6 +145,11 @@ Rust, it needs:
 LuaJIT and `lua-utf8` need no installing: they are built into the program (see above). Then `npm install` and
 `npm run app` as above.
 
+Checking the window on Linux needs no window of your own: `app/tools/window-shot` draws it on a hidden X
+display (Xvfb) and saves a picture at each width you ask for, and `app/tools/window-drive` drives it over
+WebDriver, which also works there. Both need a few packages; each says which when they are missing. Neither
+uses your own screen, and the window keeps its data where it always does.
+
 ### How it is built
 
 - `src-tauri/` (Rust) is the program. `main.rs` holds the commands the window can send; `session.rs` owns the
@@ -532,7 +537,19 @@ changed file is an error, never a crash.
   addresses may open a pop-out window, and the bookkeeping that keeps a closing pop-out from hanging the app;
   the `pob-gameart` crate (finding the install, the index, bundles, pictures, the cache) and the `gameart`
   address scheme.
-- The window itself has no automated tests. It was checked by hand, driving the real window.
+- `npm test` in `app/` (vitest; CI runs it, `.github/workflows/slop-app.yml`): the window's own logic, which
+  nothing used to check. The arrangement each width starts with and where a closed pane goes back; the saved
+  layouts, including the one that came before layouts and the panes the app starts without; the ranking of
+  nodes and what the tree's search finds; the gem picker's sums, its tab order and its list of blocks. And that
+  every command the window asks for in `src/api.ts`, with the arguments it gives it, is a command the program
+  answers in `src-tauri/src/main.rs`, and the other way round: a window that asks for something else fails when
+  it is clicked and not before.
+- The drawing itself is still checked by hand, with a real window:
+  - `app/tools/window-shot` takes a picture of the window at a list of widths under Xvfb (needs `xvfb`,
+    `imagemagick` and `xdotool`), for a quick look at how a change sits next to the game's own screens.
+  - `app/tools/window-drive` drives a real window over WebDriver (needs `tauri-driver` and WebKit's
+    `WebKitWebDriver`): click, hover, keys, JavaScript and screenshots, in steps given on the command line. It
+    is what says what a pane shows after a click, rather than just what it shows at the start.
 
 ## Limits
 
