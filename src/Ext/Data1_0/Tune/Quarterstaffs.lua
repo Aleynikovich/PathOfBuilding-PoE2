@@ -31,14 +31,6 @@ return {
 			end)
 		end
 
-		-- Gathering Storm: 1.0 renamed channel_end_duration_as_%_of_attack_time to ..._of_use_time. Without it the
-		-- release has no share of the attack time and the skill's hit rate comes out wrong. #58 maps the new name for
-		-- every skill in Export.lua; take this out once it does.
-		addStatMap(skills["GatheringStormPlayer"], "channel_end_duration_as_%_of_use_time", {
-			skill("channelPercentOfAttackTime", nil),
-			div = 100,
-		})
-
 		-- Glacial Cascade's final burst: 1.0 replaced the two stats for the damage against Frozen enemies (non-unique
 		-- and unique) with one, "Consumes Freeze on enemies to deal (250-345)% more Damage" (gem levels 1-20).
 		addStatMap(skills["GlacialCascadePlayer"], "active_skill_consume_enemy_freeze_to_gain_damage_+%_final", {

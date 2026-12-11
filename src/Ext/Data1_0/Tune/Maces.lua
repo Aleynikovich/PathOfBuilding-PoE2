@@ -43,13 +43,6 @@ return {
 			end)
 		end
 
-		-- Perfect Strike: 1.0 renamed channel_end_duration_as_%_of_attack_time, which PoB maps to the channel time.
-		-- #58 maps the new name for every skill in Export.lua; take this out once it does.
-		addStatMap(skills["PerfectStrikePlayer"], "channel_end_duration_as_%_of_use_time", {
-			skill("channelPercentOfAttackTime", nil),
-			div = 100,
-		})
-
 		-- Supercharged Slam: quality gives "+1 to maximum stages" through a stat of its own in 1.0
 		addStatMap(skills["SuperchargedSlamPlayer"], "channelled_slam_max_stages_from_quality", {
 			mod("Multiplier:SuperchargedSlamMaxStages", "BASE", nil),
