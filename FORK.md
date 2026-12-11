@@ -116,11 +116,12 @@ fix comes out when a nightly merge brings upstream's own fix for the same thing.
   1.0.0), made by `app/gameart/examples/passive_ids.rs`; its header says how to make it again. Take the fix out
   when upstream's `src/TreeData/1_0/tree.lua` has the game's ids; the top of `PassiveIds.lua` says how. Spec:
   `spec/System/TestSlopFix68_spec.lua`.
-- **#59: Configuration options for the 1.0 dagger skills** (`Daggers1_0.lua`). "Are you Ambushing?" and the
-  Darkness an Ambush expends (2% more damage each), the number of Jagged Edge shards (the maximum when left
-  empty), and "Is the enemy Engulfed in Darkness?" (it is Blinded). Each shows next to the PoB option it belongs
-  with. `src/Modules/ConfigOptions.lua` calls them through `Fixes.ConfigOptions`. They come out with
-  `src/Ext/Data1_0/`. Spec: `spec/System/TestSlopData1_0_Daggers_spec.lua`.
+- **#59: Configuration options for the 1.0 dagger skills** (`Daggers1_0.lua`). The Darkness an Ambush expends
+  (2% more damage each; it counts with #66's "Is the Attack Ambushing?"), the number of Jagged Edge shards (the
+  maximum when left empty), and "Is the enemy Engulfed in Darkness?" (it is Blinded). Each shows for the skills
+  it is for, next to the PoB option it belongs with. `src/Modules/ConfigOptions.lua` calls them through
+  `Fixes.ConfigOptions`. They come out with `src/Ext/Data1_0/`. Spec:
+  `spec/System/TestSlopData1_0_Daggers_spec.lua`.
 
 ## Running the tests locally
 
