@@ -347,6 +347,39 @@ local function statMaps(mod, flag, skill)
 		},
 	})
 
+	-- Volt: "Supported Skills gain 1% of Damage as extra Lightning Damage per Voltaic Charge consumed", "Supported
+	-- Skills Chain 1 time per 40 Voltaic Charge consumed", "Supported Skills have 40 maximum Voltaic Charge" (Voltaic
+	-- Charge consumed on the Configuration tab). PoB 0.x didn't calculate it.
+	add("SupportVoltPlayer", {
+		["support_static_charge_%_damage_gained_as_lightning_per_10_charge"] = {
+			mod("DamageGainAsLightning", "BASE", nil, 0, 0, { type = "Multiplier", var = "VoltaicCharge", limitVar = "VoltaicChargeMax" }),
+			div = 10,
+		},
+		-- The 40 maximum Voltaic Charge allows one Chain
+		["support_static_charge_X_chains_per_40_charge"] = {
+			mod("ChainCountMax", "BASE", nil, 0, 0, { type = "Multiplier", var = "VoltaicCharge", div = 40, limit = 1 }),
+		},
+		["support_static_charge_maximum_charge"] = {
+			mod("Multiplier:VoltaicChargeMax", "BASE", nil),
+		},
+	})
+
+	-- Ratha's Assault: "Supported Skills load 3 additional bolts", as PoB maps Streamlined Rounds. Its reload on Dodge
+	-- Roll isn't calculated: PoB still counts a normal reload.
+	add("SupportCombatReloadPlayer", {
+		["support_double_barrel_number_of_crossbow_bolts_+"] = {
+			mod("CrossbowBoltCount", "BASE", nil),
+		},
+	})
+
+	-- Unstable Ground: "Enemies in Jagged Ground created by Supported Skills take 20% increased Damage" (enemy on Jagged
+	-- Ground on the Configuration tab)
+	add("SupportJaggedGroundThreePlayer", {
+		["jagged_ground_enemy_damage_taken_+%"] = {
+			mod("DamageTaken", "INC", nil, 0, 0, { type = "Condition", var = "OnJaggedGround" }, debuff("Unstable Ground")),
+		},
+	})
+
 	-- Rakiata's Flow: "Hits with Supported Skills treat Enemy Monster Elemental Resistance values as inverted if
 	-- Empowered" (0.x: always)
 	add("SupportRakiatasFlowPlayer", {

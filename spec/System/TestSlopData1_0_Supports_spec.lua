@@ -8,6 +8,8 @@ describe("1.0 supports", function()
 	local DAGGER = "Glass Shank\nAdds 100 to 200 Physical Damage"
 	local BOW = "Crude Bow\nAdds 100 to 200 Physical Damage"
 	local STAFF = "Wrapped Quarterstaff\nAdds 100 to 200 Physical Damage"
+	local MACE = "Wooden Club\nAdds 100 to 200 Physical Damage"
+	local CROSSBOW = "Makeshift Crossbow\nAdds 100 to 200 Physical Damage"
 
 	-- Calculates a build with the weapon, the socket groups (the first is the main one) and the Configuration tab's
 	-- options. The enemy has no armour and no resistances: armour takes less of a bigger hit, and a resistance makes
@@ -51,7 +53,8 @@ describe("1.0 supports", function()
 		return false
 	end
 
-	-- How much the support changes the output: the skill's group with the support over the group without it
+	-- How much the support changes the output: the skill's group with the support over the group without it, or
+	-- minus it for a case that gives the number the support adds
 	local function ratio(case)
 		local skill = case.skill .. " 20/0  1\n"
 		local support = case.support .. " 1/0  1\n"
@@ -68,6 +71,9 @@ describe("1.0 supports", function()
 		local output, env = calc(case.weapon, with, case.config)
 		if not case.buff then
 			assert.is_true(hasEffect(env, case.id), case.support .. " isn't on " .. case.skill)
+		end
+		if case.add then
+			return value(output, case.output) - base
 		end
 		return value(output, case.output) / base
 	end
@@ -136,6 +142,11 @@ describe("1.0 supports", function()
 		{ skill = "Viper Strike", weapon = DAGGER, support = "Open Wound", id = "SupportOpenWoundPlayer", output = "AverageHit", expect = 1.15, config = { conditionEnemyBleeding = true } },
 		{ skill = "Viper Strike", weapon = DAGGER, support = "Thrill of the Kill I", id = "SupportThrillOfTheKillPlayer", output = "AverageHit", expect = 1.25, config = { conditionCulledShockedEnemyRecently = true } },
 		{ skill = "Viper Strike", weapon = DAGGER, support = "Elemental Confluence", id = "SupportElementalArmamentPlayerThree", output = "AverageHit", expect = 1.1025, config = { conditionEnemyShocked = true, conditionEnemyIgnited = true } },
+		{ skill = "Ethereal Knives", weapon = DAGGER, support = "Volt", id = "SupportVoltPlayer", output = "AverageHit", expect = 1 },
+		{ skill = "Ethereal Knives", weapon = DAGGER, support = "Volt", id = "SupportVoltPlayer", output = "AverageHit", expect = 1.4, config = { multiplierVoltaicCharge = 100 } },
+		{ skill = "Ethereal Knives", weapon = DAGGER, support = "Volt", id = "SupportVoltPlayer", output = "ChainMax", add = 1, config = { multiplierVoltaicCharge = 100 } },
+		{ skill = "Rolling Slam", weapon = MACE, support = "Unstable Ground", id = "SupportJaggedGroundThreePlayer", output = "AverageHit", expect = 1.2, config = { conditionEnemyOnJaggedGround = true } },
+		{ skill = "Armour Piercing Rounds", weapon = CROSSBOW, support = "Ratha's Assault", id = "SupportCombatReloadPlayer", output = "BoltCount", add = 3 },
 		{ skill = "Spark", buff = "Archmage", support = "Mysticism I", output = "AverageHit", expect = 1.15, config = { conditionFullEnergyShield = true } },
 		{ skill = "Spark", buff = "Archmage", support = "Mysticism II", output = "AverageHit", expect = 1.2025, config = { conditionFullEnergyShield = true } },
 
@@ -153,11 +164,13 @@ describe("1.0 supports", function()
 		for var in pairs(case.config or { }) do
 			table.insert(conditions, var)
 		end
-		local name = ("%s on %s: %s x%s%s"):format(case.support, case.buff or case.skill, case.output, case.expect,
+		local change = case.add and ("+" .. case.add) or ("x" .. case.expect)
+		local name = ("%s on %s: %s %s%s"):format(case.support, case.buff or case.skill, case.output, change,
 			#conditions > 0 and " with " .. table.concat(conditions, ", ") or "")
 		it(name, function()
 			local actual = ratio(case)
-			assert.is_true(math.abs(actual - case.expect) <= 0.005, ("x%.4f, not x%s"):format(actual, case.expect))
+			local expect = case.add or case.expect
+			assert.is_true(math.abs(actual - expect) <= 0.005, ("%.4f, not %s"):format(actual, expect))
 		end)
 	end
 end)

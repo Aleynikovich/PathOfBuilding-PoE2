@@ -30,6 +30,9 @@ local combat = {
 	{ var = "conditionMinionsRevivedRecently", type = "check", label = "Have your Minions Revived Recently?", ifMinionCond = "RevivedRecently", apply = function(val, modList, enemyModList)
 		modList:NewMod("MinionModifier", "LIST", { mod = modLib.createMod("Condition:RevivedRecently", "FLAG", true, "Config", { type = "Condition", var = "Combat" }) }, "Config")
 	end },
+	{ var = "multiplierVoltaicCharge", type = "count", label = "# of Voltaic Charge consumed:", ifMult = "VoltaicCharge", tooltip = "Volt: Supported Skills gain 4 Voltaic Charge per metre you travel, up to 40, and consume it all on use.", apply = function(val, modList, enemyModList)
+		modList:NewMod("Multiplier:VoltaicCharge", "BASE", val, "Config", { type = "Condition", var = "Combat" })
+	end },
 	{ var = "multiplierHonedEdge", type = "count", label = "# of Honed Edge stacks:", ifMult = "HonedEdgeStack", tooltip = "Sharpened Blades grants a stack of Honed Edge when a supported skill Dismembers a target.", apply = function(val, modList, enemyModList)
 		modList:NewMod("Multiplier:HonedEdgeStack", "BASE", val, "Config", { type = "Condition", var = "Combat" })
 	end },
@@ -42,6 +45,9 @@ local effective = {
 	end },
 	{ var = "multiplierTrapsTriggeredInSequence", type = "count", label = "# of Traps Triggered before this one:", ifMult = "TrapsTriggeredInSequence", tooltip = "Chain Reaction: Traps Triggered in sequence when you leave Stealth.", apply = function(val, modList, enemyModList)
 		modList:NewMod("Multiplier:TrapsTriggeredInSequence", "BASE", val, "Config", { type = "Condition", var = "Effective" })
+	end },
+	{ var = "conditionEnemyOnJaggedGround", type = "check", label = "Is the enemy on Jagged Ground?", ifEnemyCond = "OnJaggedGround", tooltip = "Unstable Ground: enemies in Jagged Ground take increased damage.", apply = function(val, modList, enemyModList)
+		enemyModList:NewMod("Condition:OnJaggedGround", "FLAG", true, "Config", { type = "Condition", var = "Effective" })
 	end },
 	{ var = "multiplierEnemyJolt", type = "count", label = "# of Jolts on enemy:", ifEnemyMult = "JoltStack", tooltip = "Prolonged Electrocution: Electrocuted enemies gain a Jolt each second, up to 6.", apply = function(val, modList, enemyModList)
 		enemyModList:NewMod("Multiplier:JoltStack", "BASE", val, "Config", { type = "Condition", var = "Effective" })
