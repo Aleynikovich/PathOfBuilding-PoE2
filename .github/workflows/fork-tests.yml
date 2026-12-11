@@ -27,7 +27,7 @@ jobs:
         with:
           ref: ${{ inputs.ref || '' }}
       - name: Print what is tested
-        run: echo "Testing merge commit ${{ github.sha }} (pull request head ${{ github.event.pull_request.head.sha }}, base ${{ github.event.pull_request.base.ref }})"
+        run: echo "Testing $(git rev-parse HEAD), $(git cat-file -p HEAD | grep ^parent | tr '\n' ' ')"
       - name: Run tests
         run: |
           set -eu
@@ -79,7 +79,7 @@ jobs:
         with:
           ref: ${{ inputs.ref || '' }}
       - name: Print what is tested
-        run: echo "Testing merge commit ${{ github.sha }} (pull request head ${{ github.event.pull_request.head.sha }}, base ${{ github.event.pull_request.base.ref }})"
+        run: echo "Testing $(git rev-parse HEAD), $(git cat-file -p HEAD | grep ^parent | tr '\n' ' ')"
       - name: Regenerate ModCache
         env:
           LUA_PATH: ../runtime/lua/?.lua;../runtime/lua/?/init.lua
