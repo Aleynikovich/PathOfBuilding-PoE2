@@ -15,6 +15,7 @@ local ROOT = "Ext/Data1_0/"
 
 -- Hand-made changes, one file per 1.0 skill issue, applied in this order after the exported data (see Tune/README.md)
 local TUNES = {
+	"Export",
 	"Daggers",
 	"Traps",
 	"Swords",
