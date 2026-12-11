@@ -15,7 +15,7 @@ rules in a form agents follow.
 | `app/gameart/` | Reads pictures, fonts and data tables from the player's Path of Exile 2 install | Rust |
 | `src/Ext/Engine/` | The requests the engines answer (tree, sheet, gems, undo, node power) | Lua |
 | `src/Ext/LiveSync/` | Live character sync and build history, in PoB's classic window | Lua |
-| `src/Ext/Fixes/` | The fork's own fixes to PoB's calculations and data, one per issue (made with the first fix) | Lua |
+| `src/Ext/Fixes/` | The fork's own fixes to PoB's calculations and data, one per issue. Upstream files call them through `Fixes.lua` | Lua |
 | `spec/System/TestEngine*`, `TestLiveSync*`, `TestSlopFix*` | Specs for the three folders above | Lua (busted) |
 | everything else | Path of Building, as upstream has it | Lua |
 
