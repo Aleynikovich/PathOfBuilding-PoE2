@@ -96,6 +96,12 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
     its hooks out, and move what `Tune/` still needs into `src/Ext/Fixes/` or upstream.
   - Spec: `spec/System/TestSlopData1_0_spec.lua`. It puts every 1.0 gem in a build and calculates it, and takes
     about two and a half minutes.
+  - 1.0's new and changed supports (#65): `Tune/Supports.lua` maps the stats 1.0 added or renamed, which the
+    export leaves without a map, so those supports change the numbers as their text says. Conditions PoB had no
+    option for (a Fire Infusion, Stun buildup, Honed Edge stacks, Jolts on the enemy and a few more) are on the
+    Configuration tab, from `Tune/SupportsConfig.lua`; they show only while a support in the build uses them. The
+    hook is one line marked `-- Path of Slop #65` in `src/Modules/ConfigOptions.lua`. Spec:
+    `spec/System/TestSlopData1_0_Supports_spec.lua`.
 
 ## Fork fixes
 
