@@ -970,6 +970,7 @@ data.skillStatMapMeta = {
 for _, type in pairs(skillTypes) do
 	LoadModule("Data/Skills/" .. type)(data.skills, makeSkillMod, makeFlagMod, makeSkillDataMod)
 end
+local data1_0 = LoadModule("Ext/Data1_0/Overlay", makeSkillMod, makeFlagMod, makeSkillDataMod) data1_0.skills(data.skills, skillTypes) -- Path of Slop #58
 for skillId, grantedEffect in pairs(data.skills) do
 	grantedEffect.name = sanitiseText(grantedEffect.name)
 	grantedEffect.id = skillId
@@ -1011,6 +1012,7 @@ end
 
 -- Load gems
 data.gems = LoadModule("Data/Gems")
+data1_0.gems(data.gems) -- Path of Slop #58
 data.characterMeleeSkills = LoadModule("Data/CharacterMeleeSkills")
 data.assets = LoadModule("Data/Assets")
 data.skillAssets = LoadModule("Data/Skills/SkillAssets")
@@ -1159,6 +1161,7 @@ data.itemBases = { }
 for _, type in pairs(itemTypes) do
 	LoadModule("Data/Bases/" .. type)(data.itemBases)
 end
+data1_0.bases(data.itemBases, itemTypes) -- Path of Slop #58
 -- Bases sharing a display name, best default first
 ---@type table<string, table[]>
 data.itemBasesByName = { }
