@@ -148,7 +148,8 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
 Checking the window on Linux needs no window of your own: `app/tools/window-shot` draws it on a hidden X
 display (Xvfb) and saves a picture at each width you ask for, and `app/tools/window-drive` drives it over
 WebDriver, which also works there. Both need a few packages; each says which when they are missing. Neither
-uses your own screen, and the window keeps its data where it always does.
+uses your own screen. `window-shot` gives the window a fresh data folder of its own each run; `window-drive`
+uses your real one, so it opens your own build and arrangement (`--forget-layouts` drops the arrangement).
 
 ### How it is built
 
