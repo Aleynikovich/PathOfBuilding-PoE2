@@ -66,10 +66,13 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   would change in its socket. Item art, skill and gem icons, the game's interface frames and its fonts are read
   at run time from your own Path of Exile 2 install (the Steam version; `POE2_PATH` points at it by hand); none
   of it is in the repository, and without the game the panes show text. Tree edits, gem edits and
-  configuration changes share one undo history, and the main skill can be changed. How to run it, and what it
-  can't do yet: `app/README.md`.
+  configuration changes share one undo history, and the main skill can be changed. "PoB UI" in the top bar
+  shows Path of Building's own window instead of the panes, drawn by PoB's Lua in the first engine
+  (`src/Ext/Engine/Screen.lua`), for people who know PoB. How to run it, and what it can't do yet:
+  `app/README.md`.
   Specs: `spec/System/TestEngineTree_spec.lua`, `spec/System/TestEngineSheet_spec.lua`,
-  `spec/System/TestEngineGameArt_spec.lua`, `spec/System/TestEngineGems_spec.lua`, and
+  `spec/System/TestEngineGameArt_spec.lua`, `spec/System/TestEngineGems_spec.lua`,
+  `spec/System/TestEngineScreen_spec.lua`, and
   `cargo test --release` in `app/`.
 
 ## Running the tests locally

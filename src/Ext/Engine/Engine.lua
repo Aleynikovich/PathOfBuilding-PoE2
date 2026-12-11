@@ -43,6 +43,11 @@
 --   mem                                     -> { heapMB }      the Lua heap as it is, nothing collected (pob-engine mem)
 --   gameart.tables                          -> { tables }      the game's data tables gameart.map reads, as <name>.datc64
 --   gameart.map  { dir }                    -> { map = { bases, uniques, runes, icons, tabs, gemTabs, supports, counts, problems } }   art and size of items, the Gemcutting window's tabs and the support icons, from those tables in dir; see Ext/Engine/GameArt.lua
+--   screen.frame { width, height, x, y, keys, events, time, paste? }
+--                                           -> { frame, words, strings, images, clips, busy, edited, copy?, urls, builds, summary?, state?, sheet? }
+--                                                              one frame of PoB's own window ("PoB UI"), after its
+--                                                              input; summary, state and sheet when the input
+--                                                              edited the build. See Ext/Engine/Screen.lua
 -- Every answer has ok = true, or ok = false and error = "...".
 -- JSON has no NaN or infinity: such numbers are left out of the answer.
 --
@@ -53,6 +58,7 @@ local Sheet = LoadModule("Ext/Engine/Sheet")
 local GameArt = LoadModule("Ext/Engine/GameArt")
 local Gems = LoadModule("Ext/Engine/Gems")
 local Journal = LoadModule("Ext/Engine/Journal")
+local Screen = LoadModule("Ext/Engine/Screen")
 
 local Engine = { NodePower = NodePower, Tree = Tree }
 
@@ -142,6 +148,22 @@ handlers["load"] = function(request)
 		error("load needs the build's XML in 'xml' or its path in 'file'", 0)
 	end
 	launch.promptMsg = nil
+	local current = rawget(_G, "build")
+	if current then
+		-- PoB runs in developer mode here, which saves the build it closes to ~~temp~~.xml in the builds folder (and
+		-- opens an error popup, which "PoB UI" would show, when it can't). The window keeps its builds itself.
+		current.abortSave = true
+		-- What PoB's window had in focus, and its popups, belong to the build that closes. PoB keeps its build object
+		-- for the next build, focus included, so the first clicks would go to a box that is gone.
+		if current.selControl then
+			current.selControl:SetFocus(false)
+			current.selControl = nil
+		end
+		local popups = launch.main and launch.main.popups or { }
+		for index = #popups, 1, -1 do
+			popups[index] = nil
+		end
+	end
 	loadBuildFromXML(xml, request.name or "Build")
 	if launch.promptMsg then
 		-- PoB reports a build it can't load as an on-screen prompt
@@ -361,6 +383,17 @@ end
 
 handlers["gameart.map"] = function(request)
 	return { map = GameArt.Map(request.dir) }
+end
+
+handlers["screen.frame"] = function(request)
+	requireBuild()
+	local answer = Screen.Frame(request)
+	if answer.edited then
+		-- Into the journal, and the build as the new panes show it
+		local after = handlers["sheet.state"]()
+		answer.summary, answer.state, answer.sheet = after.summary, after.state, after.sheet
+	end
+	return answer
 end
 
 -- Takes one JSON request, returns one JSON answer (a single line). Never raises.

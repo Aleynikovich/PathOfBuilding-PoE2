@@ -3,6 +3,9 @@ import type { EngineStatus, Summary, TreeState } from "../api";
 import { PANES, PANE_TITLE, type PaneId } from "./layout";
 import { LayoutTabs } from "./LayoutTabs";
 
+/** Which window is shown under the top bar: the new panes, or PoB's own window (pob/PobView.tsx). */
+export type Ui = "new" | "pob";
+
 interface LayoutProps {
   /** The panes that are in the workspace. */
   open: ReadonlySet<PaneId>;
@@ -54,7 +57,9 @@ interface Props {
   /** The list of builds, shown under the Builds button while it is open. */
   builds: ReactNode;
   onBuilds(open: boolean): void;
-  /** The workspace's panes; null while no build is open. */
+  ui: Ui;
+  onUi(ui: Ui): void;
+  /** The workspace's panes; null while no build is open or PoB's window is shown. */
   layout: LayoutProps | null;
   onUndo(): void;
   onRedo(): void;
@@ -63,7 +68,7 @@ interface Props {
 }
 
 /** The bar across the top: which build is open, and what was done to it. */
-export function TopBar({ status, name, summary, state, editing, buildsOpen, builds, onBuilds, layout, onUndo, onRedo, onReset, onSave }: Props) {
+export function TopBar({ status, name, summary, state, editing, buildsOpen, builds, onBuilds, ui, onUi, layout, onUndo, onRedo, onReset, onSave }: Props) {
   const engines = status.state === "ready" ? (status.growing ? `Starting engines… ${status.engines} of ${status.capacity}` : `${status.engines} ${status.engines === 1 ? "engine" : "engines"} · PoB ${status.pobVersion ?? "?"}`) : status.state === "failed" ? "Engines failed" : "Starting engines…";
   return (
     <header className="topbar">
@@ -85,6 +90,10 @@ export function TopBar({ status, name, summary, state, editing, buildsOpen, buil
         ) : (
           <span>No build open</span>
         )}
+      </div>
+      <div className="segments ui-toggle" role="group" aria-label="Window">
+        <button className={ui === "new" ? "on" : ""} aria-pressed={ui === "new"} onClick={() => onUi("new")} title="The new panes">New UI</button>
+        <button className={ui === "pob" ? "on" : ""} aria-pressed={ui === "pob"} onClick={() => onUi("pob")} title="Path of Building's own window, as PoB draws it">PoB UI</button>
       </div>
       {layout && <LayoutTabs />}
       <div className="topbar-actions">
