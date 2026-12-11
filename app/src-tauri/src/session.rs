@@ -349,6 +349,25 @@ impl Shared {
         self.load("Imported build".to_string(), None, builds::decode_code(pasted)?)
     }
 
+    /// The classes and their ascendancies a new build can be of: `classes` in `src/Ext/Engine/NewBuild.lua`.
+    pub fn build_classes(&self) -> Result<Value> {
+        let guard = lock(&self.session);
+        let session = guard.as_ref().ok_or_else(not_ready)?;
+        Ok(session.pool.request(0, &json!({ "cmd": "classes" }))?["classes"].take())
+    }
+
+    /// A blank build of a class and ascendancy: the engine makes it as PoB's New does, and it is opened like any build.
+    pub fn new_build(&self, class: &str, ascendancy: &str) -> Result<Opened> {
+        let mut answer = {
+            let guard = lock(&self.session);
+            let session = guard.as_ref().ok_or_else(not_ready)?;
+            session.pool.request(0, &json!({ "cmd": "new", "class": class, "ascendancy": ascendancy }))?
+        };
+        let xml = answer["xml"].take();
+        let xml = xml.as_str().ok_or_else(|| Error::new("the engine answered without the build's XML"))?.to_string();
+        self.load("New build".to_string(), None, xml)
+    }
+
     /// Loads the open build again as it was opened, dropping every edit.
     pub fn reload(&self) -> Result<Edited> {
         let mut guard = lock(&self.session);

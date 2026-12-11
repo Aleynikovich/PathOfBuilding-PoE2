@@ -8,6 +8,9 @@
 -- Requests ("cmd"):
 --   ping                                    -> { version }
 --   load       { xml | file, name? }        -> { summary }     load a build from its XML
+--   classes                                 -> { classes = { { name, ascendancies = { name, ... } }, ... } }
+--   new        { class, ascendancy? }       -> { xml }         a blank build of that class, as PoB's New makes it;
+--                                                              the host loads the XML like any build (Ext/Engine/NewBuild)
 --   summary                                 -> { summary }
 --   save                                    -> { xml }         the build as PoB saves it, edits included
 --   power.plan { slices, stat? }            -> { slices = { { id, ... }, ... } }
@@ -55,6 +58,7 @@ local Sheet = LoadModule("Ext/Engine/Sheet")
 local GameArt = LoadModule("Ext/Engine/GameArt")
 local Gems = LoadModule("Ext/Engine/Gems")
 local Journal = LoadModule("Ext/Engine/Journal")
+local NewBuild = LoadModule("Ext/Engine/NewBuild")
 
 local Engine = { NodePower = NodePower, Tree = Tree }
 
@@ -154,6 +158,14 @@ handlers["load"] = function(request)
 	Journal.Reset(build)
 	countGems()
 	return { summary = Engine.Summary() }
+end
+
+handlers["classes"] = function()
+	return { classes = NewBuild.Classes() }
+end
+
+handlers["new"] = function(request)
+	return { xml = NewBuild.Create(request.class, request.ascendancy) }
 end
 
 handlers["summary"] = function()

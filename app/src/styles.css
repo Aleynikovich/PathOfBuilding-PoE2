@@ -724,6 +724,19 @@ textarea:focus {
   user-select: text;
 }
 
+.dialog-fields {
+  display: flex;
+  gap: 12px;
+}
+
+.dialog-fields label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--dim);
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;

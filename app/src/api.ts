@@ -534,12 +534,21 @@ export function artUrl(art: GameArt, path: string): string | null {
   return art.available && art.key ? convertFileSrc(`${art.key}/${path}`, "gameart") : null;
 }
 
+export interface ClassChoice {
+  name: string;
+  ascendancies: string[];
+}
+
 export const api = {
   status: () => invoke<EngineStatus>("status"),
   onStatus: (handler: (status: EngineStatus) => void) => listen<EngineStatus>("engine-status", (event) => handler(event.payload)),
   listBuilds: () => invoke<BuildList>("list_builds"),
   openBuild: (path: string) => invoke<Opened>("open_build", { path }),
   importCode: (code: string) => invoke<Opened>("import_code", { code }),
+  /** The classes a new build can be of, with their ascendancies. */
+  buildClasses: () => invoke<ClassChoice[]>("build_classes"),
+  /** A blank build of a class and an ascendancy ("" for none), opened like any build. */
+  newBuild: (className: string, ascendancy: string) => invoke<Opened>("new_build", { class: className, ascendancy }),
   reloadBuild: () => invoke<Edited>("reload_build"),
   /** Writes the open build with its edits to a file; answers with the path written. */
   saveBuild: (path: string) => invoke<string>("save_build", { path }),

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { BuildEntry, BuildList as Builds, EngineStatus } from "../api";
 import * as format from "../format";
+import { NewBuildDialog } from "./NewBuildDialog";
 
 interface Props {
   status: EngineStatus;
@@ -10,6 +11,7 @@ interface Props {
   onOpen(path: string): void;
   onPickFile(): void;
   onImport(code: string): void;
+  onNew(className: string, ascendancy: string): void;
   onRefresh(): void;
 }
 
@@ -63,7 +65,7 @@ function EngineLine({ status }: { status: EngineStatus }) {
   );
 }
 
-export function BuildList({ status, builds, openPath, disabled, onOpen, onPickFile, onImport, onRefresh }: Props) {
+export function BuildList({ status, builds, openPath, disabled, onOpen, onPickFile, onImport, onNew, onRefresh }: Props) {
   const now = Date.now();
   const saved = builds?.builds.filter((build) => build.source !== "sample") ?? [];
   const samples = builds?.builds.filter((build) => build.source === "sample") ?? [];
@@ -105,6 +107,7 @@ export function BuildList({ status, builds, openPath, disabled, onOpen, onPickFi
 
       <div className="sidebar-actions">
         <button onClick={onPickFile} disabled={disabled}>Open file…</button>
+        <NewBuildDialog disabled={disabled} onCreate={onNew} />
         <ImportDialog onImport={onImport} />
       </div>
       <EngineLine status={status} />

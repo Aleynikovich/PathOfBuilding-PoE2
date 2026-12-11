@@ -70,6 +70,17 @@ async fn import_code(shared: State<'_, Arc<Shared>>, code: String) -> Result<Ope
     blocking(&shared, move |shared| shared.open_code(&code)).await
 }
 
+/// The classes and ascendancies a new build can be of.
+#[tauri::command]
+async fn build_classes(shared: State<'_, Arc<Shared>>) -> Result<serde_json::Value, String> {
+    blocking(&shared, |shared| shared.build_classes()).await
+}
+
+#[tauri::command]
+async fn new_build(shared: State<'_, Arc<Shared>>, class: String, ascendancy: String) -> Result<Opened, String> {
+    blocking(&shared, move |shared| shared.new_build(&class, &ascendancy)).await
+}
+
 #[tauri::command]
 async fn reload_build(shared: State<'_, Arc<Shared>>) -> Result<Edited, String> {
     blocking(&shared, |shared| shared.reload()).await
@@ -237,7 +248,7 @@ fn main() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, reload_build, save_build, edit_tree, node_power, tree_art, game_art, set_main_skill, set_skill_part, set_config, preview_node, close_popout, gem_catalog, gem_power, gem_tooltip, set_gem, edit_gem, remove_gem])
+        .invoke_handler(tauri::generate_handler![status, list_builds, open_build, import_code, build_classes, new_build, reload_build, save_build, edit_tree, node_power, tree_art, game_art, set_main_skill, set_skill_part, set_config, preview_node, close_popout, gem_catalog, gem_power, gem_tooltip, set_gem, edit_gem, remove_gem])
         .run(tauri::generate_context!())
         .expect("the window couldn't be opened");
 }

@@ -15,7 +15,7 @@ It holds three pieces:
 
 What it does today:
 
-- **Opens builds** from the folders PoB saves to, from a build file anywhere, or from a pasted build code.
+- **Opens builds** from the folders PoB saves to, from a build file anywhere, or from a pasted build code. "New build…" makes an empty one of the class and ascendancy you choose, as PoB's New does.
   The build the tests use is always listed as "Sample build".
 - **Keeps the build's numbers in view.** The Stats pane is PoB's sidebar of stats, with the main skill above
   it and, for DPS, life, energy shield, mana and effective HP, the change against the build as it was opened.

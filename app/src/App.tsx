@@ -442,6 +442,7 @@ export function App() {
             onOpen={(path) => load(() => api.openBuild(path))}
             onPickFile={pick}
             onImport={(code) => load(() => api.importCode(code))}
+            onNew={(className, ascendancy) => load(() => api.newBuild(className, ascendancy))}
             onRefresh={refreshBuilds}
           />
         }
