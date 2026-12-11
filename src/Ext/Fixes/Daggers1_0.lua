@@ -1,7 +1,8 @@
 -- Path of Slop #59: what the Shadow's 1.0 dagger skills need from the player, as Configuration options
 --
--- Modules/ConfigOptions.lua calls ConfigOptions() once, with its list of options, before it returns the list. Each
--- option goes in after an option of PoB's that it belongs next to, so it shows in the same section.
+-- Modules/ConfigOptions.lua calls ConfigOptions() once, through Fixes.ConfigOptions, with its list of options, before
+-- it returns the list. Each option goes in after an option of PoB's that it belongs next to, so it shows in the same
+-- section.
 -- The skills' own data is in Ext/Data1_0/Tune/Daggers.lua.
 --
 -- Take an option out when upstream adds one for the same thing; take this file out with Ext/Data1_0 when upstream

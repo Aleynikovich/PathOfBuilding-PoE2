@@ -2326,6 +2326,6 @@ Huge sets the radius to 11.
 }
 
 addQuestModsRewardsConfigOptions(configSettings)
-LoadModule("Ext/Fixes/Daggers1_0").ConfigOptions(configSettings) -- Path of Slop #59
+LoadModule("Ext/Fixes/Fixes").ConfigOptions(configSettings) -- Path of Slop #59
 
 return configSettings
