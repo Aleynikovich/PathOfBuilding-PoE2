@@ -11,8 +11,8 @@
 --   eruption, Arcane Wave): the average hit;
 -- - something that hits at an interval of its own (Sand Disks, charged Buried Blades, Perforate's drill, sandstorms):
 --   the hit, and DPS against one target from that interval;
--- - a staged skill (Worldcutter): at the stage count chosen in the skill's options, three by default in the game's
---   text, one in PoB until chosen;
+-- - a staged skill (Worldcutter): at the stage count chosen in the skill's options, up to its 3 Stages; 1 until
+--   chosen;
 -- - a channelled skill: hits while channelling at full speed (Cyclone) or the hit it releases (Blade Plunge).
 -- Damage over time from Blood Ground uses the skill's own damage per second.
 
