@@ -401,6 +401,11 @@ impl Shared {
         self.edit_sheet(&json!({ "cmd": "skills.main", "index": index }))
     }
 
+    /// Chooses the part of the main skill the numbers are for, counted from 1 (the sheet lists the parts).
+    pub fn set_skill_part(&self, part: u32) -> Result<Edited> {
+        self.edit_sheet(&json!({ "cmd": "skills.part", "part": part }))
+    }
+
     /// Sets one option of PoB's Configuration tab: true or false, a number (or "" to empty the field), or the
     /// number of the choice in a list.
     pub fn set_config(&self, var: &str, value: Value) -> Result<Edited> {

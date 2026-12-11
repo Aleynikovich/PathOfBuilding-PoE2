@@ -252,6 +252,10 @@ export function App() {
     change(() => api.setMainSkill(index));
   }, [change]);
 
+  const setSkillPart = useCallback((part: number) => {
+    change(() => api.setSkillPart(part));
+  }, [change]);
+
   const setConfig = useCallback((name: string, value: boolean | number | "") => change(() => api.setConfig(name, value)), [change]);
 
   const clickNode = useCallback((id: number) => {
@@ -458,7 +462,7 @@ export function App() {
             onWindows={setWindows}
             onMoved={paneMoved}
             panes={{
-              stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={changing} onMainSkill={setMainSkill} /> },
+              stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={changing} onMainSkill={setMainSkill} onSkillPart={setSkillPart} /> },
               gear: {
                 aside: <span>Weapon set <strong>{roman(sheet.inventory.weaponSet)}</strong></span>,
                 body: <GearPane items={sheet.items} inventory={sheet.inventory} jewelSockets={jewelSockets} />,
