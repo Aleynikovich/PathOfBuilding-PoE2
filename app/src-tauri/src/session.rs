@@ -348,9 +348,19 @@ impl Shared {
         let answer = {
             let mut guard = lock(&self.session);
             let session = guard.as_mut().ok_or_else(not_ready)?;
-            // The request builds in engine 0, which leaves it with a build that isn't the open one
-            session.build = None;
-            session.pool.request(0, &json!({ "cmd": "buildfile", "json": json, "name": name }))?
+            // The request builds in engine 0, which leaves it with a build that isn't the open one. If it fails
+            // part way, engine 0 gets the open build back so it still matches the others.
+            let open = session.build.take();
+            match session.pool.request(0, &json!({ "cmd": "buildfile", "json": json, "name": name })) {
+                Ok(answer) => answer,
+                Err(error) => {
+                    if let Some(open) = open {
+                        session.pool.request(0, &json!({ "cmd": "load", "xml": open.xml, "name": open.name }))?;
+                        session.build = Some(open);
+                    }
+                    return Err(error.into());
+                }
+            }
         };
         let xml = answer["xml"].as_str().ok_or_else(|| Error::new("the engine answered without the build's XML"))?.to_string();
         let name = answer["name"].as_str().unwrap_or(&name).to_string();
