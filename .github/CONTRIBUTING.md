@@ -15,7 +15,7 @@ rules in a form agents follow.
 | `app/gameart/` | Reads pictures, fonts and data tables from the player's Path of Exile 2 install | Rust |
 | `src/Ext/Engine/` | The requests the engines answer (tree, sheet, gems, undo, node power) | Lua |
 | `src/Ext/LiveSync/` | Live character sync and build history, in PoB's classic window | Lua |
-| `src/Ext/Fixes/` | The fork's own fixes to PoB's calculations and data, one per issue (made with the first fix) | Lua |
+| `src/Ext/Fixes/` | The fork's own fixes to PoB's calculations and data, one per issue. Upstream files call them through `Fixes.lua` | Lua |
 | `spec/System/TestEngine*`, `TestLiveSync*`, `TestSlopFix*` | Specs for the three folders above | Lua (busted) |
 | everything else | Path of Building, as upstream has it | Lua |
 
@@ -74,7 +74,8 @@ per core).
     ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest busted --lua=luajit ../spec/System/TestEngineTree_spec.lua
   ```
 
-  Leave out the spec path to run them all (slow).
+  Leave out the spec path to run them all (slow). CI runs them all, and builds the window, on every pull request,
+  so locally the specs your change touches are usually enough.
 - The drawing isn't tested. Say in your pull request what you clicked through to check it, and put the
   screenshots in the pull request. [AGENTS.md](../AGENTS.md#checking-the-window) shows how: two tools in
   `app/tools/` do it on Linux without touching your desktop, and Windows still uses the DevTools protocol.

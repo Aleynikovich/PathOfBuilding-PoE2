@@ -5,6 +5,8 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 fn start(engines: usize, in_process: bool) -> (Pool, PathBuf) {
     let root = find_pob_root(None).expect("the PoB checkout");
@@ -304,12 +306,20 @@ fn engines_join_the_work_as_they_come_up() {
     assert_eq!(lazy.edit(&edits[1]).expect("engine 0 sets an option")["summary"], edited["summary"]);
     assert_eq!(lazy.len(), 1);
 
-    // One stat over the whole tree takes one engine several times as long as an engine takes to start, so the
-    // others join while it runs. Its slices come back one by one, and together they are the whole answer
+    // The others join while one stat runs over the whole tree. Whether an engine starts before engine 0 is done
+    // depends on the machine and on how much PoB parses as it starts, so the test holds the first slice's answer
+    // until an engine has started: the work then goes on with the others joining. Its slices come back one by
+    // one, and together they are the whole answer
     let life = PowerOptions { stat: Some("Life".to_string()), max_depth: None };
     let mut parts = Vec::new();
     let joined = lazy
-        .node_power_as_engines_join(&life, &mut |part| parts.push((part.nodes.len(), part.done, part.slices, part.engines)))
+        .node_power_as_engines_join(&life, &mut |part| {
+            let waiting = Instant::now();
+            while part.done == 1 && ready.load(Ordering::SeqCst) == 0 && waiting.elapsed() < Duration::from_secs(120) {
+                thread::sleep(Duration::from_millis(20));
+            }
+            parts.push((part.nodes.len(), part.done, part.slices, part.engines));
+        })
         .expect("node power while engines join");
     assert!(parts.len() > 3, "{} parts", parts.len());
     assert_eq!(parts.iter().map(|part| part.0).sum::<usize>(), joined.nodes.len());

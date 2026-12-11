@@ -1,8 +1,8 @@
 // The tree's artwork on the graphics card.
 //
-// PoB ships it as DDS texture arrays in the card's own block compression (BC1, BC7) and as PNGs. A texture array
-// goes to the card as it is, mip levels included; a PNG becomes an array with one layer, so that one shader
-// draws everything.
+// PoB ships it as DDS texture arrays in the card's own block compression (BC1, BC7), and as PNG and WebP pictures
+// (the 1.0 tree has only those). A texture array goes to the card as it is, mip levels included; a picture becomes an
+// array with one layer, so that one shader draws everything.
 
 /** `file` is "<tree version>/<file name>", as in PoB's TreeData folder. */
 export type ArtLoader = (file: string) => Promise<ArrayBuffer>;
@@ -11,6 +11,8 @@ const DDS_MAGIC = 0x20534444; // "DDS "
 const DX10 = 0x30315844; // "DX10"
 const DX10_DATA = 148; // 4 magic + 124 header + 20 DX10 header
 const AT_ONCE = 6;
+/** The pictures the browser decodes, by file extension. */
+const PICTURES: Record<string, string> = { png: "image/png", webp: "image/webp" };
 
 interface Format {
   internal: number;
@@ -69,7 +71,8 @@ export class ArtTextures {
       this.load(file)
         .then(async (bytes) => {
           if (this.disposed) return;
-          const texture = file.toLowerCase().endsWith(".png") ? await this.fromPng(bytes) : this.fromDds(bytes, file);
+          const picture = PICTURES[file.slice(file.lastIndexOf(".") + 1).toLowerCase()];
+          const texture = picture ? await this.fromPicture(bytes, picture) : this.fromDds(bytes, file);
           if (this.disposed) {
             this.gl.deleteTexture(texture);
             return;
@@ -133,8 +136,8 @@ export class ArtTextures {
     return texture;
   }
 
-  private async fromPng(bytes: ArrayBuffer): Promise<WebGLTexture> {
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  private async fromPicture(bytes: ArrayBuffer, type: string): Promise<WebGLTexture> {
+    const bitmap = await createImageBitmap(new Blob([bytes], { type }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
     const gl = this.gl;
     const texture = this.newArray();
     const mips = Math.floor(Math.log2(Math.max(bitmap.width, bitmap.height))) + 1;

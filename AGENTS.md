@@ -23,7 +23,7 @@ repository is PoB itself and is merged from upstream every night. Read this file
 | `app/gameart/` | Reads pictures, fonts and data tables from the player's Path of Exile 2 install | Rust |
 | `src/Ext/Engine/` | The requests the engines answer; the list is at the top of `Engine.lua` | Lua |
 | `src/Ext/LiveSync/` | Live character sync and build history in PoB's classic window; design in `DESIGN.md` | Lua |
-| `src/Ext/Fixes/` | The fork's own fixes to PoB's calculations and data, one per issue (rule 2); made with the first fix | Lua |
+| `src/Ext/Fixes/` | The fork's own fixes to PoB's calculations and data, one per issue (rule 2). Upstream files call them through `Fixes.lua` | Lua |
 | `spec/System/TestEngine*_spec.lua`, `TestLiveSync*_spec.lua`, `TestSlopFix*_spec.lua` | Specs for the three folders above | Lua, busted |
 | everything else | Path of Building as upstream has it | Lua |
 
@@ -42,8 +42,9 @@ How the window works, and what it can't do yet: `app/README.md`. The fork's feat
    - where the difference comes from in the code (file and line), and why that code is wrong.
 
    Then the fix: in `src/Ext/Fixes/` where it can be, otherwise as a few lines in the upstream file marked
-   `-- Path of Slop #<issue>`. Never edit a data file upstream generates (those that say so in their first
-   lines, and `src/Data/ModCache.lua`): patch it from `src/Ext/Fixes/` after it loads. Add a
+   `-- Path of Slop #<issue>`. Upstream code calls the fixes in `src/Ext/Fixes/` through `Fixes.lua` there, one
+   line per place, marked the same way. Never edit a data file upstream generates (those that say so in their
+   first lines, and `src/Data/ModCache.lua`): patch it from `src/Ext/Fixes/` after it loads. Add a
    `spec/System/TestSlopFix*_spec.lua` spec that fails without the fix. When a nightly merge brings upstream's
    own fix for the same thing, take the fork's out.
 3. **Never commit files from the game** (pictures, fonts, data tables). The window reads them from the player's
@@ -72,12 +73,16 @@ npm run build                     # type check (tsc) and bundle: what CI runs
 cargo test --release --workspace  # Rust tests: what CI runs
 ```
 
-Lua specs, with Docker running, from Git Bash at the repository root (CI runs all of them):
+Lua specs, with Docker running, from Git Bash at the repository root:
 
 ```
-MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W):/workdir" -w /workdir \
+MSYS_NO_PATHCONV=1 docker run --rm --memory=2g -v "$(pwd -W):/workdir" -w /workdir \
   ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest busted --lua=luajit ../spec/System/TestEngineGems_spec.lua
 ```
+
+Locally, run only the specs your change touches, one container at a time: several agents often share one PC. CI
+runs the whole suite and builds the window on every pull request, whatever its base, so push and read the checks
+(`gh api repos/Aleynikovich/path-of-slop/commits/<sha>/check-runs`) instead of running everything yourself.
 
 Environment: `POE2_PATH` points at the game if it isn't found in Steam; `POB_ENGINES=4` limits the engines.
 Without the game, the game-art tests pass without doing anything and the window shows text.

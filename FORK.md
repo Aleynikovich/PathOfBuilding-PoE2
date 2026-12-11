@@ -43,6 +43,11 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
 
 ## Fork features
 
+- **More of the 1.0 ascendancies' passives read** (#66, `src/Ext/Fixes/ModParser1_0.lua`). Patterns for lines of
+  the Assassin's, Infiltrator's, Master at Arms' and Knight's passives that PoB's mod parser doesn't read yet, and
+  two Configuration options they need, "Is the Attack Ambushing?" and "Killstreak:"
+  (`src/Ext/Fixes/ConfigOptions1_0.lua`). Each pattern comes out when a nightly merge brings upstream's own for
+  the same line. Spec: `spec/System/TestSlopAscendancy1_0_spec.lua`.
 - **Live character sync and build history** (`src/Ext/LiveSync/`). Link a build to a PoE2 character in the
   build's **Live** tab. PoB then polls the character and records a snapshot whenever it changes, with a summary,
   stat deltas, diffs between snapshots and "branch from here". Snapshots are stored in
@@ -71,6 +76,20 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   Specs: `spec/System/TestEngineTree_spec.lua`, `spec/System/TestEngineSheet_spec.lua`,
   `spec/System/TestEngineGameArt_spec.lua`, `spec/System/TestEngineGems_spec.lua`, and
   `cargo test --release` in `app/`.
+
+## Fork fixes
+
+Fixes to PoB's calculations and data that upstream hasn't made (`src/Ext/Fixes/`, AGENTS.md rule 2). Upstream
+files call them through `src/Ext/Fixes/Fixes.lua`, one line per place, marked `-- Path of Slop #<issue>`. Each
+fix comes out when a nightly merge brings upstream's own fix for the same thing.
+
+- **#68: the game's passive ids on the 1.0 tree** (`PassiveIds.lua`). PoB's 1.0 tree gives every passive its
+  name where the game's id belongs ("Shock Chance" instead of `lightning42`). So PoB's export to the game's
+  build planner wrote names the game can't find. The fix puts the game's ids on the tree's nodes as the tree
+  loads, from `PassiveIds_1_0.lua`. That table comes from the game's own `PassiveSkills` table (game version
+  1.0.0), made by `app/gameart/examples/passive_ids.rs`; its header says how to make it again. Take the fix out
+  when upstream's `src/TreeData/1_0/tree.lua` has the game's ids; the top of `PassiveIds.lua` says how. Spec:
+  `spec/System/TestSlopFix68_spec.lua`.
 
 ## Running the tests locally
 

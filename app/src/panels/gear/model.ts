@@ -1,6 +1,6 @@
 // Where each of PoB's item slots sits in the Gear pane, and the words for an item's place and state.
 
-import type { Inventory, ItemSlot } from "../../api";
+import type { Inventory, ItemSlot, WeaponSet } from "../../api";
 
 export type Rarity = "normal" | "magic" | "rare" | "unique";
 
@@ -60,8 +60,8 @@ export function jewelsOf(items: ItemSlot[]): ItemSlot[] {
   return items.filter((item) => !DOLL_SLOTS.has(item.slot) && !BELT_SLOTS.has(item.slot));
 }
 
-export function roman(set: 1 | 2): string {
-  return set === 1 ? "I" : "II";
+export function roman(set: WeaponSet): string {
+  return ["I", "II", "III"][set - 1];
 }
 
 /** The item's place in words, for the details' header and the slot's label. */

@@ -101,8 +101,8 @@ export function SkillsView({ skills, summary, busy, onMainSkill, onPickGem, onCh
   // PoB's sidebar calls the main skill's own whole figure its DPS ("Total DPS inc. Ignite" and the like). A minion
   // skill's is its minion's, which is also the figure the gem picker starts from for it
   const dps = summary.stats.MinionCombinedDPS ?? summary.stats.CombinedDPS ?? 0;
-  // Every skill an item in weapon set I grants is "set I only": worth saying only when the build uses set II as well
-  const usesSetII = skills.some((group) => group.weaponSets.length === 1 && group.weaponSets[0] === 2);
+  // Every skill an item in weapon set I grants is "set I only": worth saying only when the build uses another set as well
+  const usesOtherSet = skills.some((group) => group.weaponSets.length === 1 && group.weaponSets[0] !== 1);
 
   return (
     <div className="skills" onPointerDown={tipping.hideNow}>
@@ -113,7 +113,7 @@ export function SkillsView({ skills, summary, busy, onMainSkill, onPickGem, onCh
           art={art}
           busy={busy}
           dps={dps}
-          showSetI={usesSetII}
+          showSetI={usesOtherSet}
           tipping={tipping}
           onMainSkill={onMainSkill}
           onPickGem={onPickGem}
@@ -134,7 +134,7 @@ interface RowProps {
   art: GameArtValue;
   busy: boolean;
   dps: number;
-  /** Whether to say "set I only" too, not only "set II only". */
+  /** Whether to say "set I only" too, not only "set II only" and "set III only". */
   showSetI: boolean;
   tipping: Tipping;
   onMainSkill(index: number): void;
@@ -153,7 +153,7 @@ function GroupRow({ group, art, busy, dps, showSetI, tipping, onMainSkill, onPic
   const locked = (gem: Gem) => closed || (!!source && gem.slot === 1);
   const name = lead?.name ?? (plainText(group.label).trim() || "No skill gem");
   const only = group.weaponSets.length === 1 ? group.weaponSets[0] : null;
-  const set = only === 2 || (only === 1 && showSetI) ? SET_NAME[only] : null;
+  const set = only !== null && (only !== 1 || showSetI) ? SET_NAME[only] : null;
   const pick = (slot: number) => (event: MouseEvent<HTMLElement>) => onPickGem({ group: group.index, slot }, event.currentTarget);
   const removeOn = (gem: Gem) => (event: MouseEvent<HTMLElement>) => {
     event.preventDefault();

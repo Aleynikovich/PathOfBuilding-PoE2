@@ -295,7 +295,14 @@ describe("LiveSync CharModel", function()
 				build.importTab.controls.charImportItemsClearSkills.state = true
 				build.importTab.controls.charImportTreeClearJewels.state = true
 				build.importTab:ImportItemsAndSkills(char)
-				build.importTab:ImportPassiveTreeAndJewels(char)
+				-- PoB imports a character onto the latest tree. The fixtures are characters from the 0.x game, whose
+				-- path doesn't reach the same nodes on the 1.0 tree, so they go onto the tree they were saved on.
+				-- (busted gives each spec file its own globals, so PoB's are set through _G)
+				local latest = _G.latestTreeVersion
+				_G.latestTreeVersion = "0_5"
+				local ok, err = pcall(build.importTab.ImportPassiveTreeAndJewels, build.importTab, char)
+				_G.latestTreeVersion = latest
+				assert(ok, err)
 				runCallback("OnFrame")
 				local output = build.calcsTab.mainOutput
 				assert.is_true(output.Life > 0)

@@ -1,11 +1,11 @@
 # Fork-only: upstream's test.yml only runs for the dev branch.
-# This runs the same tests for main, and is reused by fork-sync.yml.
+# This runs the same tests for main and for every pull request, and is reused by fork-sync.yml.
 name: Fork tests
 on:
   push:
     branches: [ main ]
+  # Every pull request, whatever its base: stacked pull requests are tested here, not on the owner's PC
   pull_request:
-    branches: [ main ]
   workflow_dispatch:
   workflow_call:
     inputs:
