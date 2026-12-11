@@ -89,6 +89,12 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
     its hooks out, and move what `Tune/` still needs into `src/Ext/Fixes/` or upstream.
   - Spec: `spec/System/TestSlopData1_0_spec.lua`. It puts every 1.0 gem in a build and calculates it, and takes
     about two and a half minutes.
+  - `Tune/Swords.lua` (#61) makes the Duelist's sword skills calculate as their gem text says. Each stat set gets the
+    flags its own stats give it (a strike is melee, its projectiles are not), and the 1.0 stats PoB didn't know get
+    stat maps: hits at an interval of their own, both weapons hitting while dual wielding, Shock and Awe's and
+    Slicing Winds' buffs, Intimidate, Worldcutter's stages and Blade Plunge's primed explosions. It also corrects
+    Shock and Awe's level values, which the export lines up with the wrong stats. Spec:
+    `spec/System/TestSlopData1_0_Swords_spec.lua`, on the Duelist build in `spec/System/fixtures/SlopData1_0/`.
 
 ## Running the tests locally
 
