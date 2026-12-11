@@ -21,6 +21,7 @@ local M = { }
 -- Same names as ImportTab's slotMap, so a model slot is a PoB slot label.
 M.SLOT_MAP = {
 	["Weapon"] = "Weapon 1", ["Offhand"] = "Weapon 2", ["Weapon2"] = "Weapon 1 Swap", ["Offhand2"] = "Weapon 2 Swap",
+	["Weapon3"] = "Weapon 1 Set 3", ["Offhand3"] = "Weapon 2 Set 3",
 	["Helm"] = "Helmet", ["BodyArmour"] = "Body Armour", ["Gloves"] = "Gloves", ["Boots"] = "Boots",
 	["Amulet"] = "Amulet", ["Ring"] = "Ring 1", ["Ring2"] = "Ring 2", ["Ring3"] = "Ring 3", ["Belt"] = "Belt",
 	["IncursionArmLeft"] = "Arm 2", ["IncursionArmRight"] = "Arm 1", ["IncursionLegLeft"] = "Leg 2", ["IncursionLegRight"] = "Leg 1",
@@ -28,7 +29,7 @@ M.SLOT_MAP = {
 
 -- Display order of slots; anything not listed sorts after these, alphabetically.
 M.SLOT_ORDER = {
-	"Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Helmet", "Body Armour", "Gloves", "Boots",
+	"Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap", "Weapon 1 Set 3", "Weapon 2 Set 3", "Helmet", "Body Armour", "Gloves", "Boots",
 	"Amulet", "Ring 1", "Ring 2", "Ring 3", "Belt", "Flask 1", "Flask 2", "Charm 1", "Charm 2", "Charm 3",
 	"Arm 1", "Arm 2", "Leg 1", "Leg 2",
 }

@@ -6,6 +6,7 @@ import { BuildList } from "./panels/BuildList";
 import { CalcsView } from "./panels/CalcsView";
 import { ConfigView } from "./panels/ConfigView";
 import { GearPane } from "./panels/GearPane";
+import { roman } from "./panels/gear/model";
 import { GemPicker } from "./panels/GemPicker";
 import { PowerPanel, type PowerPrefs } from "./panels/PowerPanel";
 import { Sidebar } from "./panels/Sidebar";
@@ -459,7 +460,7 @@ export function App() {
             panes={{
               stats: { body: <Sidebar summary={summary} baseline={build.baseline} skills={sheet.skills} busy={changing} onMainSkill={setMainSkill} /> },
               gear: {
-                aside: <span>Weapon set <strong>{sheet.inventory.weaponSet === 2 ? "II" : "I"}</strong></span>,
+                aside: <span>Weapon set <strong>{roman(sheet.inventory.weaponSet)}</strong></span>,
                 body: <GearPane items={sheet.items} inventory={sheet.inventory} jewelSockets={jewelSockets} />,
               },
               tree: {

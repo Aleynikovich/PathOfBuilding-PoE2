@@ -76,17 +76,19 @@ function Sheet.GemTooltip(build, gem)
 	end
 end
 
--- The weapon sets a group's skills can be used in: { 1, 2 }, { 1 } or { 2 }. PoB keeps it as set1 and set2, where
--- only false rules a set out and both false means both (SkillsTab:ProcessSocketGroup, GetSocketGroupWeaponSet).
-local function weaponSets(group)
-	local sets = { }
-	if group.set1 ~= false then
-		t_insert(sets, 1)
+-- The weapon sets a group's skills can be used in, out of the sets the build has: two, or three with "Gain an
+-- additional Weapon Set" (ItemsTab:GetWeaponSetCount). So { 1, 2 }, { 1 }, { 2, 3 } and so on. PoB keeps it as set1
+-- to set3, where only false rules a set out and all false means all (SkillsTab:GetSocketGroupWeaponSet).
+local function weaponSets(build, group)
+	local count = build.itemsTab:GetWeaponSetCount()
+	local sets, all = { }, { }
+	for set = 1, count do
+		t_insert(all, set)
+		if group["set" .. set] ~= false then
+			t_insert(sets, set)
+		end
 	end
-	if group.set2 ~= false then
-		t_insert(sets, 2)
-	end
-	return jsonArray(#sets > 0 and sets or { 1, 2 })
+	return jsonArray(#sets > 0 and sets or all)
 end
 
 -- Skill groups in PoB's order. `main` marks the group the sidebar's numbers are for.
@@ -144,7 +146,7 @@ function Sheet.Skills(build)
 			enabled = group.enabled and true or false,
 			main = index == build.mainSocketGroup,
 			source = group.source,
-			weaponSets = weaponSets(group),
+			weaponSets = weaponSets(build, group),
 			fullDPS = group.includeInFullDPS and group.enabled and true or false,
 			gems = jsonArray(gems),
 		})
@@ -195,10 +197,10 @@ local function charmsInUse(env)
 	return limit, applied
 end
 
--- The weapon set PoB's calculation uses: the main skill's, or the Items tab's I/II when the skill works in both
+-- The weapon set PoB's calculation uses: the main skill's, or the Items tab's I/II/III when the skill works in all
 local function weaponSetInUse(build)
 	local env = build.calcsTab.mainEnv
-	return env and env.weaponSet or (build.itemsTab.activeItemSet.useSecondWeaponSet and 2 or 1)
+	return env and env.weaponSet or build.itemsTab.activeItemSet.weaponSet or 1
 end
 
 -- Whether PoB's calculation uses the item in this slot now, as CalcSetup decides: only the weapon set in use, only
@@ -216,8 +218,8 @@ local function inUse(env, slot, item, charmsApplied)
 	elseif item.type == "Charm" then
 		return slot.active and charmsApplied[item] and (env.itemSlotIndex or { })[item] == slot.slotNum and true or false
 	end
-	-- The calculation files the second weapon set under the first set's slot names
-	local name = slot.weaponSet == 2 and slot.slotName:gsub(" Swap", "") or slot.slotName
+	-- The calculation files every weapon set under the first set's slot names
+	local name = slot.weaponSet and baseWeaponSlotName(slot.slotName) or slot.slotName
 	return env.player.itemList[name] ~= nil
 end
 
@@ -225,7 +227,7 @@ end
 --   slot, label, socket? (the passive node of a jewel socket in the tree), name, title?, base?, type?, rarity?, lines
 --   active      PoB's calculation uses the item now (inUse)
 --   on?         a flask's or charm's "Activate" box; absent for other slots
---   weaponSet?  1 or 2 for the weapon slots, their swap slots and the jewel sockets of both
+--   weaponSet?  1 to 3 for the weapon slots of each set ("Weapon 1", "Weapon 1 Swap", "Weapon 1 Set 3") and their jewel sockets
 --   parent?     for a jewel socket on an item: the item's slot
 --   baseId?     the item base's id in the game's BaseItemTypes table, which its art and size are found by
 --   quality?, corrupted
@@ -274,7 +276,7 @@ function Sheet.Items(build)
 end
 
 -- What the inventory looks like for this build:
---   weaponSet   1 or 2: the weapon set PoB's calculation uses (weaponSetInUse)
+--   weaponSet   1 to 3: the weapon set PoB's calculation uses (weaponSetInUse)
 --   charmSlots  how many charms PoB applies, 0 to 3 (charmsInUse)
 --   ring3       whether PoB shows the third ring slot (something grants it)
 function Sheet.Inventory(build)

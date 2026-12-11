@@ -32,21 +32,46 @@ end
 -- Without a window PoB's image handles say every image is 1 by 1 pixel, and the passive tree works the size of
 -- its artwork into the connecting lines and the nodes. Give the handles the real sizes, so that the tree this
 -- engine describes (Ext/Engine/Tree) is the tree PoB draws. Texture files carry their size in the name
--- ("skills_128_128_BC1.dds.zst"); PNG files in their header.
+-- ("skills_128_128_BC1.dds.zst"); PNG and WebP files in their header. The 1.0 tree's art is all WebP, with its
+-- sprites placed in pixels, which PoB divides by the picture's size.
+local function pngSize(header)
+	if #header >= 24 and header:sub(2, 4) == "PNG" then
+		local a, b, c, d, e, f, g, h = header:byte(17, 24)
+		return ((a * 256 + b) * 256 + c) * 256 + d, ((e * 256 + f) * 256 + g) * 256 + h
+	end
+end
+-- WebP comes in three layouts: lossy ("VP8 "), lossless ("VP8L") and extended ("VP8X")
+local function webpSize(header)
+	if #header < 30 or header:sub(1, 4) ~= "RIFF" or header:sub(9, 12) ~= "WEBP" then
+		return
+	end
+	local chunk = header:sub(13, 16)
+	local byte = function(at)
+		return header:byte(at)
+	end
+	if chunk == "VP8X" then
+		return 1 + byte(25) + byte(26) * 256 + byte(27) * 65536, 1 + byte(28) + byte(29) * 256 + byte(30) * 65536
+	elseif chunk == "VP8 " then
+		return (byte(27) + byte(28) * 256) % 16384, (byte(29) + byte(30) * 256) % 16384
+	elseif chunk == "VP8L" then
+		local b0, b1, b2, b3 = header:byte(22, 25)
+		return 1 + b0 + (b1 % 64) * 256, 1 + math.floor(b1 / 64) + b2 * 4 + (b3 % 16) * 1024
+	end
+end
 local function imageSize(fileName)
 	local width, height = fileName:match("_(%d+)_(%d+)_%w+%.dds%.zst$")
 	if width then
 		return tonumber(width), tonumber(height)
 	end
-	if fileName:lower():match("%.png$") then
-		local file = io.open(fileName, "rb")
-		if file then
-			local header = file:read(24)
-			file:close()
-			if header and #header == 24 and header:sub(2, 4) == "PNG" then
-				local a, b, c, d, e, f, g, h = header:byte(17, 24)
-				return ((a * 256 + b) * 256 + c) * 256 + d, ((e * 256 + f) * 256 + g) * 256 + h
-			end
+	local kind = fileName:lower():match("%.(%w+)$")
+	local reader = kind == "png" and pngSize or kind == "webp" and webpSize
+	local file = reader and io.open(fileName, "rb")
+	if file then
+		local header = file:read(30) or ""
+		file:close()
+		width, height = reader(header)
+		if width then
+			return width, height
 		end
 	end
 	return 1, 1

@@ -38,9 +38,8 @@ describe("LiveSync Diff", function()
 		for _, name in ipairs({ "base", "noise", "levelup", "gear", "gems" }) do
 			models[name] = CharModel.Normalize(loadFixture("char_" .. name .. ".json"))
 		end
-		-- A fresh build is on the latest tree, whatever an earlier spec file loaded
-		newBuild()
-		local nodes = build.spec.tree.nodes
+		-- The fixtures are characters from the 0.x game, whose node ids name other nodes on the 1.0 tree
+		local nodes = main:LoadTree("0_5").nodes
 		opts = { nodeName = function(id)
 			local node = nodes[id]
 			return node and node.dn

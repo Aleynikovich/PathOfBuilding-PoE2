@@ -242,7 +242,7 @@ Gain 12 Life per enemy killed
 		assert.are.equal(main, build.calcsTab.mainEnv.player.itemList["Weapon 1"])
 
 		-- PoB's "II" button: the main skill works in both sets, so the second one is used now
-		itemsTab.activeItemSet.useSecondWeaponSet = true
+		itemsTab.activeItemSet.weaponSet = 2
 		build.buildFlag = true
 		runCallback("OnFrame")
 		items = itemsBySlot()
@@ -255,7 +255,7 @@ Gain 12 Life per enemy killed
 
 		-- Back to "I", with the skill the swap wand grants as the main skill: that skill only works in the second
 		-- set, so PoB uses the second set whatever the Items tab shows
-		itemsTab.activeItemSet.useSecondWeaponSet = false
+		itemsTab.activeItemSet.weaponSet = 1
 		build.buildFlag = true
 		runCallback("OnFrame")
 		local granted
@@ -272,6 +272,41 @@ Gain 12 Life per enemy killed
 		assert.are.equal(2, ok({ cmd = "sheet" }).sheet.inventory.weaponSet)
 		assert.is_true(itemsBySlot()["Weapon 1 Swap"].active)
 		assert.is_false(itemsBySlot()["Weapon 1"].active)
+	end)
+
+	it("knows the third weapon set", function()
+		local itemsTab = build.itemsTab
+		local third = equip("Weapon 1 Set 3", [[
+Rarity: UNIQUE
+Sanguine Diviner
+Bone Wand
+Item Level: 60
+LevelReq: 40
+Implicits: 1
+Grants Skill: Level 15 Bone Blast
+90% increased Spell Damage
+Gain 12 Life per enemy killed
+]])
+		-- PoB's "III" button
+		itemsTab.activeItemSet.weaponSet = 3
+		build.buildFlag = true
+		runCallback("OnFrame")
+		local sheet = ok({ cmd = "sheet" }).sheet
+		local items = itemsBySlot()
+		assert.are.equal(3, sheet.inventory.weaponSet)
+		assert.are.equal(3, items["Weapon 1 Set 3"].weaponSet)
+		assert.is_true(items["Weapon 1 Set 3"].active)
+		assert.is_false(items["Weapon 1"].active)
+		assert.are.equal(third, build.calcsTab.mainEnv.player.itemList["Weapon 1"])
+		-- A skill the build put in itself works in all three sets
+		local own = 0
+		for _, group in ipairs(sheet.skills) do
+			if not group.source then
+				own = own + 1
+				assert.are.same({ 1, 2, 3 }, group.weaponSets)
+			end
+		end
+		assert.is_true(own > 0, "the fixture has no skill of its own")
 	end)
 
 	it("says which charms PoB applies: ticked ones, as many as the belt has slots for", function()
