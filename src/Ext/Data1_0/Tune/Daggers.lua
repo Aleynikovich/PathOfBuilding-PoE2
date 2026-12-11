@@ -98,6 +98,12 @@ return {
 			return { mod("ChainCountMax", "BASE", nil, 0, 0, { type = "Condition", var = "Ambushing" }) }
 		end)
 
+		-- Whirling Blades: "Fires 1 additional Projectiles per Darkness expended when Ambushing". The Configuration's
+		-- "Darkness expended when Ambushing" sets how much.
+		map("WhirlingBladesPlayer", 1, "num_additional_projectiles_per_darkness_consumed", function()
+			return { mod("ProjectileCount", "BASE", nil, 0, 0, { type = "Multiplier", var = "DarknessExpended" }, { type = "Condition", var = "Ambushing" }) }
+		end)
+
 		-- Viper's Bite, Serpent: "Hits inflict Poison", "Poison inflicted is Necrotic"; the Strike: "If the target is
 		-- Poisoned, all regular Poison on the target is transformed into Necrotic Poison"
 
