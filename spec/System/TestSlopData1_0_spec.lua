@@ -241,38 +241,77 @@ describe("1.0 data", function()
 	end)
 
 	it("calculates every 1.0 support gem with a 1.0 skill it supports", function()
-		-- The first 1.0 skill gem each support can support, going by skill types
+		-- The first 1.0 skill gem each support can support, going by skill types; attacks with a weapon they can use
+		local bases = weaponBases()
+		local function weaponFor(grantedEffect)
+			if not grantedEffect.weaponTypes then
+				return ""
+			end
+			local types = { }
+			for weaponType in pairs(grantedEffect.weaponTypes) do
+				if bases[weaponType] then
+					table.insert(types, weaponType)
+				end
+			end
+			table.sort(types)
+			return types[1]
+		end
 		local actives = gemIds(false)
 		local function host(support)
 			for _, gemId in ipairs(actives) do
 				local active = data.gems[gemId].grantedEffect
-				if not active.cannotBeSupported and not active.hideFromSideBar and not active.weaponTypes
+				if not active.cannotBeSupported and not active.hideFromSideBar and weaponFor(active)
 					and not (support.excludeSkillTypes[1] and calcLib.doesTypeExpressionMatch(support.excludeSkillTypes, active.skillTypes))
 					and (not support.requireSkillTypes[1] or calcLib.doesTypeExpressionMatch(support.requireSkillTypes, active.skillTypes, active.minionSkillTypes)) then
-					return gemId
+					return gemId, weaponFor(active)
 				end
 			end
 		end
 
-		local failures, total, alone = { }, 0, 0
+		local byWeapon, weapons = { }, { }
 		for _, gemId in ipairs(gemIds(true)) do
-			local hostId = host(data.gems[gemId].grantedEffect)
-			local gemList = { instance(gemId) }
-			if hostId then
-				table.insert(gemList, 1, instance(hostId))
-			else
-				alone = alone + 1
+			local hostId, weapon = host(data.gems[gemId].grantedEffect)
+			weapon = weapon or ""
+			if not byWeapon[weapon] then
+				byWeapon[weapon] = { }
+				table.insert(weapons, weapon)
 			end
-			useGroup({ label = "", enabled = true, gemList = gemList })
-			total = total + 1
-			local err = calculate()
-			if err then
-				table.insert(failures, gemId .. " with " .. tostring(hostId) .. ": " .. err)
+			table.insert(byWeapon[weapon], { gemId = gemId, hostId = hostId })
+		end
+		table.sort(weapons)
+
+		local failures, total, alone, supported = { }, 0, 0, 0
+		for _, weapon in ipairs(weapons) do
+			newBuild()
+			if weapon ~= "" then
+				equip(bases[weapon].name)
+			end
+			for _, case in ipairs(byWeapon[weapon]) do
+				local gemList = { instance(case.gemId) }
+				if case.hostId then
+					table.insert(gemList, 1, instance(case.hostId))
+				else
+					alone = alone + 1
+				end
+				local group = { label = "", enabled = true, gemList = gemList }
+				useGroup(group)
+				total = total + 1
+				local err = calculate()
+				if err then
+					table.insert(failures, case.gemId .. " with " .. tostring(case.hostId) .. ": " .. err)
+				elseif case.hostId then
+					local skill = group.displaySkillList and group.displaySkillList[1]
+					for _, effect in ipairs(skill and skill.effectList or { }) do
+						if effect.grantedEffect == data.gems[case.gemId].grantedEffect then
+							supported = supported + 1
+						end
+					end
+				end
 			end
 		end
 		report(failures, total, "calculations failed")
-		print(alone .. " of " .. total .. " supports found no 1.0 skill gem to support and calculated alone")
-		assert.is_true(alone < total / 4)
+		print(supported .. " of " .. total .. " supports supported a 1.0 skill gem; " .. alone .. " found none and calculated alone")
+		assert.is_true(alone < total / 10)
 	end)
 
 	-- Five skills 1.0 changed, at the numbers poe2db.tw shows for 1.0.0 (checked on 11 December 2026)
