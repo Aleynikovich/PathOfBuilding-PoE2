@@ -547,7 +547,7 @@ passive ids for PoB's 1.0 tree (see `FORK.md`, fork fixes).
   every command the window asks for in `src/api.ts`, with the arguments it gives it, is a command the program
   answers in `src-tauri/src/main.rs`, and the other way round: a window that asks for something else fails when
   it is clicked and not before.
-- The drawing itself is still checked by hand, with a real window:
+- What the window looks like on screen is still checked by hand, with a real window:
   - `app/tools/window-shot` takes a picture of the window at a list of widths under Xvfb (needs `xvfb`,
     `imagemagick` and `xdotool`), for a quick look at how a change sits next to the game's own screens.
   - `app/tools/window-drive` drives a real window over WebDriver (needs `tauri-driver` and WebKit's

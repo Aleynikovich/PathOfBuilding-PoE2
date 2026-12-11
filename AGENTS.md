@@ -89,7 +89,8 @@ Without the game, the game-art tests pass without doing anything and the window 
 
 ## Checking the window
 
-The logic is tested (`npm test` in `app/`); the drawing is not. So look at it, and click through it.
+The window's logic is tested (`npm test` in `app/`), but nothing tests what it looks like on screen. So look at
+it, and click through it.
 
 On Linux both are done with the tools in `app/tools/`, without touching the desktop:
 
