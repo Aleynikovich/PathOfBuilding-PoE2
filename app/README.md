@@ -155,7 +155,7 @@ LuaJIT and `lua-utf8` need no installing: they are built into the program (see a
   windows (see below).
 - `src/` (TypeScript, React) is the window. `tree/renderer.ts` draws the tree with WebGL and handles the
   pointer; `tree/art.ts` puts PoB's texture files on the graphics card as they are (they are compressed
-  textures already); `tree/model.ts` ranks the nodes; `panels/` is everything around the tree, one file for
+  textures already), and its PNG and WebP pictures once the browser has decoded them (the 1.0 tree has only WebP); `tree/model.ts` ranks the nodes; `panels/` is everything around the tree, one file for
   each pane, with the larger ones also having a folder (`GearPane.tsx` with `panels/gear/`, `SkillsView.tsx`
   with `panels/skills/`, `GemPicker.tsx` with `panels/gempicker/`); `text/PobText.tsx` colours text that
   carries PoB's colour codes. `gameart/` is the provider every pane gets pictures from: it asks the program
@@ -540,6 +540,8 @@ changed file is an error, never a crash.
   level, quality and enabling can't be edited from the window yet. Not there yet: the breakdown behind each
   number in the Calcs pane, notes, custom modifiers, importing a character from the game, weapon set passives,
   changing class or ascendancy, and a build's other tree specs. The build is calculated with them as saved.
+- The third weapon set ("Gain an additional Weapon Set" in 1.0) is calculated, but the paper doll has places
+  for sets I and II only: set III's weapons are listed below it, with the tree's jewels.
 - The pictures need Path of Exile 2 installed on the same PC. The standalone (non-Steam) client's files, which
   are in one `Content.ggpk`, can't be read yet; without the game the panes show text.
 - Windows is the only platform the window has been used on. On Linux it builds, opens a build and draws the tree

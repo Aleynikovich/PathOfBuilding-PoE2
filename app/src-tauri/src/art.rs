@@ -2,7 +2,8 @@
 //!
 //! The textures are DDS files compressed with zstd. They go to the window decompressed and
 //! otherwise untouched: the graphics card takes their block compression (BC1, BC7) as it is,
-//! so nothing is decoded to pixels here. PNG files go as they are.
+//! so nothing is decoded to pixels here. PNG and WebP files (the 1.0 tree has only those) go as
+//! they are.
 
 use std::fs::File;
 use std::io::{self, BufReader, Read};
