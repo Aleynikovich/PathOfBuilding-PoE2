@@ -2324,6 +2324,7 @@ Huge sets the radius to 11.
 	-- Section: Custom mods
 	{ section = "Custom Modifiers", col = 1 },
 }
+LoadModule("Ext/Fixes/ConfigOptions1_0")(configSettings) -- Path of Slop #66
 
 addQuestModsRewardsConfigOptions(configSettings)
 
