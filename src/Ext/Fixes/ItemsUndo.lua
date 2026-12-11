@@ -13,8 +13,9 @@ end
 
 function M.Restored(itemsTab)
 	for slotName, slot in pairs(itemsTab.slots) do
-		if slot.controls.activate then
-			slot.active = itemsTab.activeItemSet[slotName].active
+		local saved = itemsTab.activeItemSet[slotName]
+		if slot.controls.activate and saved then
+			slot.active = saved.active
 			slot.controls.activate.state = slot.active
 		end
 	end
