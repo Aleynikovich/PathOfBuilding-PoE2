@@ -6386,7 +6386,7 @@ specialModList["immune to (.-) w?h?i[lf]e? (.*)"] = = function(_, debuff, cond)
 	end
 end
  ]]
-for line, mods in pairs(LoadModule("Ext/Fixes/Traps").modLines(mod, flag)) do specialModList[line] = mods end -- Path of Slop #60: 1.0 trap modifiers
+LoadModule("Ext/Fixes/Fixes").SpecialMods(specialModList, mod, flag) -- Path of Slop #60
 local oldList = specialModList
 specialModList = { }
 for k, v in pairs(oldList) do

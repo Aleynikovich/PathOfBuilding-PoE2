@@ -23,7 +23,7 @@ local bor = OR64 -- bit.bor
 local band = AND64 -- bit.band
 local bnot = NOT64 -- bit.bnot
 local s_format = string.format
-local slopTraps = LoadModule("Ext/Fixes/Traps") -- Path of Slop #60: how 1.0 traps are thrown
+local slopFixes = LoadModule("Ext/Fixes/Fixes") -- Path of Slop #60
 
 local tempTable1 = { }
 local tempTable2 = { }
@@ -1889,7 +1889,7 @@ function calcs.offence(env, actor, activeSkill)
 		skillFlags.showAverage = false
 		skillData.showAverage = false
 	end
-	if skillFlags.trap and not slopTraps.isThrownByAttack(activeSkill, skillFlags) then -- Path of Slop #60: 1.0 traps use the cooldown below
+	if skillFlags.trap and not slopFixes.SkipTrapThrowingTime(activeSkill, skillFlags) then -- Path of Slop #60
 		local baseSpeed = 1 / skillModList:Sum("BASE", skillCfg, "TrapThrowingTime")
 		local timeMod = calcLib.mod(skillModList, skillCfg, "SkillTrapThrowingTime")
 		if timeMod > 0 then
@@ -3459,7 +3459,7 @@ function calcs.offence(env, actor, activeSkill)
 		end
 	end
 
-	if slopTraps.isThrownByAttack(activeSkill, skillFlags) then slopTraps.throwing(activeSkill, output, breakdown, calcAreaMod, calcRadius, calcRadiusBreakpoints) end -- Path of Slop #60
+	slopFixes.OffenceSpeedKnown(activeSkill, skillFlags, output, breakdown, calcAreaMod, calcRadius, calcRadiusBreakpoints) -- Path of Slop #60
 
 	-- Grab quantity multiplier
 	local quantityMultiplier = m_max(activeSkill.skillModList:Sum("BASE", activeSkill.skillCfg, "QuantityMultiplier"), 1)

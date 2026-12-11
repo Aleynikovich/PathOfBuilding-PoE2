@@ -11,10 +11,12 @@
 --   - traps are Hazards: rearm chance makes a trap trigger again.
 -- Damage per trap is the triggered skill's hit (its "average damage"); damage per second is that times the rate.
 --
--- Upstream files call in here with lines marked "-- Path of Slop #60": Modules/CalcOffence.lua (three: loading this
--- file, leaving PoE1's trap throwing time out for 1.0 traps, and the call to Traps.throwing) and Modules/ModParser.lua
--- (one). They move into Ext/Fixes/Fixes.lua once #68's loader is in.
--- Comes out when upstream calculates 1.0 traps itself.
+-- Upstream files reach this through Fixes.lua (SpecialMods, SkipTrapThrowingTime, OffenceSpeedKnown), from lines
+-- marked "-- Path of Slop #60" in Modules/CalcOffence.lua (three) and Modules/ModParser.lua (one).
+-- Spec: spec/System/TestSlopData1_0_Traps_spec.lua.
+--
+-- Take this out when upstream calculates 1.0 traps itself: the lines marked #60 in Fixes.lua and in those two
+-- upstream files (CalcOffence's trap line goes back to "if skillFlags.trap then"), then this file.
 
 local s_format = string.format
 local t_insert = table.insert

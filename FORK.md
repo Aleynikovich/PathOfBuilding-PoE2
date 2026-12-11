@@ -93,9 +93,9 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
     trap gems; `src/Ext/Fixes/Traps.lua` works out how they are thrown. A trap gem's damage is the skill its trap
     triggers, with the trap weapon's base damage. A trap is thrown at the weapon's attack rate, but no faster than
     the gem's cooldown allows, so damage per second is one trap's damage times the slower of the two. The trap limit
-    is 5, and Shrapnel Trap is the trap weapons' own attack. The hooks are lines marked `-- Path of Slop #60` in
-    `src/Modules/CalcOffence.lua` (three) and `src/Modules/ModParser.lua` (one). Spec:
-    `spec/System/TestSlopData1_0_Traps_spec.lua`.
+    is 5, and Shrapnel Trap is the trap weapons' own attack. Upstream code reaches the trap code through
+    `src/Ext/Fixes/Fixes.lua`, from lines marked `-- Path of Slop #60` in `src/Modules/CalcOffence.lua` (three) and
+    `src/Modules/ModParser.lua` (one). Spec: `spec/System/TestSlopData1_0_Traps_spec.lua`.
 
 ## Fork fixes
 
