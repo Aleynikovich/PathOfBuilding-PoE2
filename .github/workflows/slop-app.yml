@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Print what is tested
+        run: echo "Testing merge commit ${{ github.sha }} (pull request head ${{ github.event.pull_request.head.sha }}, base ${{ github.event.pull_request.base.ref }})"
       # Tauri 2's Linux prerequisites (WebKitGTK 4.1 for the window); no tray, so no appindicator
       - name: Linux packages
         if: runner.os == 'Linux'

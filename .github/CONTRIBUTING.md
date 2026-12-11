@@ -104,6 +104,11 @@ Assign yourself before you start, so two people don't do the same thing.
    an ultrawide monitor.
 5. Say what changed and how you checked it.
 6. If an agent wrote it, open it as a draft and mark it ready once you have read the whole diff and run it.
+7. **After a base change** (a stacked pull request moved to `main` once its base merged), GitHub can keep the
+   merge commit it built against the old base, and closing and reopening or re-running the checks tests that
+   old one. Push a new commit instead: merge `main` into the branch, or use "Update branch". GitHub then builds
+   a fresh merge commit. The checks print the merge commit they tested (`Print what is tested` step); it should
+   have the current `main` as a parent. The workflows can't force a fresh one: the merge ref is GitHub's.
 
 Commit messages: one plain sentence saying what the change does ("Show the gem's level in the picker"), with
 more detail below when it helps.
