@@ -72,7 +72,8 @@ per core).
     ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest busted --lua=luajit ../spec/System/TestEngineTree_spec.lua
   ```
 
-  Leave out the spec path to run them all (slow).
+  Leave out the spec path to run them all (slow). CI runs them all, and builds the window, on every pull request,
+  so locally the specs your change touches are usually enough.
 - The window has no automated tests. Say in your pull request what you clicked through to check it.
   [AGENTS.md](../AGENTS.md#checking-the-window) shows how to drive the window over the DevTools protocol.
 
