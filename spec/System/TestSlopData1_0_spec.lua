@@ -376,6 +376,8 @@ describe("1.0 data", function()
 		assert.is_nil(calculate())
 		assert.are.equals("ViperStrikePlayer", build.calcsTab.mainEnv.player.mainSkill.activeEffect.grantedEffect.id)
 		assert.is_true(build.calcsTab.mainOutput.TotalDPS > 0)
+		-- base_osm_duration, 12000 ms, 1.0's name for the buff duration: Tune/Export.lua maps it for every skill
+		assert.are.equals(12, build.calcsTab.mainEnv.player.mainSkill.skillData.duration)
 	end)
 
 	it("offers Viper Strike in the window's gem picker, which puts it in a build that calculates", function()

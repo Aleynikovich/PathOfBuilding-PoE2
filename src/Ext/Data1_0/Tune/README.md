@@ -7,7 +7,7 @@ them. Anything a person adds or corrects goes here instead: one file per 1.0 ski
 
 | File | Issue |
 |---|---|
-| `Export.lua` | #58: only what the export needs to calculate without an error |
+| `Export.lua` | #58: only what the export needs to calculate without an error, and stats 1.0 renamed in many skills |
 | `Daggers.lua` | #59 |
 | `Traps.lua` | #60 |
 | `Swords.lua` | #61 |
@@ -21,12 +21,20 @@ A later file sees what the earlier ones changed. A file that isn't in the list i
 
 ## What a file looks like
 
-A file returns a table with up to three functions. Each runs once, while PoB starts, after the 1.0 data of its kind
+A file returns a table with up to four functions. Each runs once, while PoB starts, after the 1.0 data of its kind
 is in place and before PoB works through that data. Leave out the ones you don't need.
 
 ```lua
 -- Path of Slop #59: the Shadow's dagger skills
 return {
+	-- statMap: the stat map every skill falls back on (Data/SkillStatMap.lua), by stat name. Runs before the skills.
+	-- For a stat 1.0 renamed in many skills: map it here once rather than in each skill.
+	statMap = function(statMap, mod, flag, skill)
+		statMap["some_renamed_1_0_stat"] = {
+			skill("duration", nil),
+			div = 1000,
+		}
+	end,
 	-- skills: data.skills, by granted effect id. mod, flag and skill are the helpers the skill files use.
 	-- Change the raw tables, as a skill file would write them: PoB adds stat maps' sources and metatables later.
 	skills = function(skills, mod, flag, skill)

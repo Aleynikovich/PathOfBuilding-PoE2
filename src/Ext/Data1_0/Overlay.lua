@@ -135,8 +135,10 @@ loadTunes()
 
 local overlay = { }
 
--- After PoB's skill files: 1.0's skills, then the tunes' skill changes
+-- After PoB's skill files: the tunes' changes to the stat map every skill shares, 1.0's skills, then the tunes' skill
+-- changes
 function overlay.skills(skills, skillFiles)
+	runTunes("statMap", data.skillStatMap, makeSkillMod, makeFlagMod, makeSkillDataMod)
 	for _, name in ipairs(skillFiles) do
 		if exists(ROOT .. "Skills/" .. name) then
 			LoadModule(ROOT .. "Skills/" .. name)(skills, makeSkillMod, makeFlagMod, makeSkillDataMod)
