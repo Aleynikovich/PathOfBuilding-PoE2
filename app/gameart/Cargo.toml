@@ -20,3 +20,8 @@ serde_json = "1"
 [target.'cfg(windows)'.dependencies]
 # Where Steam and the game are installed
 winreg = "0.56"
+
+# Its own tests run with the crate's
+[[example]]
+name = "passive_ids"
+test = true
