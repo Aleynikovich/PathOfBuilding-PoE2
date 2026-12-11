@@ -96,6 +96,7 @@ function PassiveTreeClass:PassiveTree(treeVersion)
 	for k, v in pairs(assert(loadstring(treeText))()) do
 		self[k] = v
 	end
+	LoadModule("Ext/Fixes/Fixes").TreeRead(self) -- Path of Slop #68
 
 	self.size = m_min(self.max_x - self.min_x, self.max_y - self.min_y) * self.scaleImage * 1.1
 	
