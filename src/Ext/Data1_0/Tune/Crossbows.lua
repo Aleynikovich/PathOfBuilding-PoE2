@@ -1,7 +1,7 @@
 -- Path of Slop #63: what Path of Exile 2 1.0 changed in Crossbow skills that the exported numbers don't carry.
 -- Sources: the skills' 1.0 text and patch notes on vaal.tools and poe2db.tw. Every other Crossbow skill calculates
 -- from the exported data as it is; the pull request for #63 lists them. 1.0 also moved the mana cost from the ammunition
--- skill to the bolt skill ("Crossbow Ammo Skills now pay their costs on skill use"): that is a line in
+-- skill to the bolt skill ("Crossbow Ammo Skills now pay their costs on skill use"): that is two lines in
 -- Modules/CalcOffence.lua, marked with #63.
 
 -- The stat set of a skill with the given label, or nil if a later export renamed it
