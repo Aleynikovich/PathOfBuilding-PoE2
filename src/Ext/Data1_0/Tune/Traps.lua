@@ -91,7 +91,9 @@ local function trapSkills(skills)
 			-- The trap is a Hazard: rearm and Hazard modifiers apply to what it triggers
 			skill.skillTypes[SkillType.Hazard] = true
 			-- The cooldown, its uses and the mana cost are the throw's: copy them, so PoB limits how often the trap's
-			-- skill is used and shows what throwing it costs
+			-- skill is used and shows what throwing it costs. With the cooldown goes the Cooldown type, so modifiers
+			-- to "Skills with Cooldowns" reach it as they reach the throw.
+			skill.skillTypes[SkillType.Cooldown] = true
 			for level, throwLevel in pairs(throw.levels) do
 				local levelData = skill.levels[level]
 				if levelData then
@@ -128,16 +130,7 @@ return {
 		freezing.statSets[2].statMap["freezing_trap_number_of_secondary_explosions"] = {
 			skill("dpsMultiplier", nil),
 		}
-
-		-- Poison Trap's gas cloud: "Inflicts Necrotic Poison on targets within the cloud as though Hitting them". 1.0
-		-- renamed 0.x's display_fake_attack_hit_poison, which PoB maps to always poisoning; without it the cloud did
-		-- nothing. PoB calculates it as an ordinary poison: Necrotic Poison's own stack limit is not modelled.
-		local gasCloud = skills["PoisonTrapPlayer"].statSets[1]
-		gasCloud.statMap = gasCloud.statMap or { }
-		gasCloud.statMap["display_fake_attack_hit_gas_poison"] = {
-			mod("PoisonChance", "BASE", nil, ModFlag.Attack),
-			value = 100,
-		}
+		-- Poison Trap's gas cloud poisons through Export.lua's mapping of display_fake_attack_hit_gas_poison
 	end,
 
 	bases = function(itemBases)

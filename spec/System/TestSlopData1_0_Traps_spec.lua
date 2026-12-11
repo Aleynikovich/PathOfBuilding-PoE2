@@ -171,5 +171,13 @@ describe("1.0 traps", function()
 		_, output = useGem("Shrapnel Trap 20/0  1")
 		-- "Traps have 100% Surpassing Chance to Rearm"
 		assert.are.equals(100, output.HazardRearmChance)
+
+		newBuild()
+		equip("Basket Trap")
+		-- Infiltrator's "Expert Planning" (#66): a trap's skill has the throw's cooldown, so it gets the use too
+		build.configTab.input.customMods = "Non-Instant Skills with Cooldowns have +1 Cooldown Use"
+		build.configTab:BuildModList()
+		_, output = useGem("Shrapnel Trap 20/0  1")
+		assert.are.equals(5, output.StoredUses)
 	end)
 end)
