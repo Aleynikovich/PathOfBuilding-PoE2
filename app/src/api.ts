@@ -176,12 +176,15 @@ export interface SkillGroup {
   /** What grants the skill, as PoB writes it: "Item:<item id>:<item name>", "Tree:<node id>", "Default Attack" (a
    *  weapon's own attack), "Explode" or "Thorns". Absent for gems the build put in itself. */
   source?: string;
-  /** The weapon sets the group's skills can be used in: [1, 2], [1] or [2]. */
-  weaponSets: (1 | 2)[];
+  /** The weapon sets the group's skills can be used in, out of the build's two (or three): [1, 2], [1], [2, 3] and so on. */
+  weaponSets: WeaponSet[];
   /** The group counts towards Full DPS: it is ticked for it and enabled. */
   fullDPS: boolean;
   gems: Gem[];
 }
+
+/** A weapon set: the third comes with "Gain an additional Weapon Set". */
+export type WeaponSet = 1 | 2 | 3;
 
 export interface ItemSlot {
   slot: string;
@@ -194,8 +197,8 @@ export interface ItemSlot {
   active: boolean;
   /** A flask's or charm's "Activate" box. Absent for other slots. */
   on?: boolean;
-  /** 1 or 2 for the weapon slots, their swap slots ("Weapon 1 Swap") and the jewel sockets of both. */
-  weaponSet?: 1 | 2;
+  /** 1 to 3 for the weapon slots of each set ("Weapon 1", "Weapon 1 Swap", "Weapon 1 Set 3") and their jewel sockets. */
+  weaponSet?: WeaponSet;
   /** For a jewel socket on an item ("Weapon 1 Jewel Socket 1"): the item's slot. */
   parent?: string;
   name: string;
@@ -218,8 +221,8 @@ export interface ItemSlot {
 
 /** What the inventory looks like for the build. */
 export interface Inventory {
-  /** The weapon set PoB's calculation uses: the main skill's, or the Items tab's I/II when the skill works in both. */
-  weaponSet: 1 | 2;
+  /** The weapon set PoB's calculation uses: the main skill's, or the Items tab's I/II/III when the skill works in all. */
+  weaponSet: WeaponSet;
   /** How many charms PoB applies, 0 to 3: what the belt (and anything else) gives. Ticked charms beyond it do nothing. */
   charmSlots: number;
   /** PoB shows the third ring slot: something grants it. */

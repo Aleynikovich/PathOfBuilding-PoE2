@@ -1,6 +1,6 @@
 // What the Skills pane reads out of a skill group: its lead gem, where a granted skill comes from, a gem's words.
 
-import type { Gem, SkillGroup } from "../../api";
+import type { Gem, SkillGroup, WeaponSet } from "../../api";
 import { plainText } from "../../text/PobText";
 
 /**
@@ -50,7 +50,7 @@ export function sourceOf(group: SkillGroup): Source | null {
 }
 
 /** The roman numeral of a weapon set. */
-export const SET_NAME: Record<1 | 2, string> = { 1: "I", 2: "II" };
+export const SET_NAME: Record<WeaponSet, string> = { 1: "I", 2: "II", 3: "III" };
 
 /** "Level 14 · 10% quality"; supports have no levels in PoE2, so only their quality. */
 export function levelText(gem: Gem): string {

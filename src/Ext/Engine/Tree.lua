@@ -17,7 +17,7 @@ local m_abs = math.abs
 local m_atan2 = math.atan2
 local m_pi = math.pi
 local m_floor = math.floor
-local m_min = math.min
+local m_max = math.max
 local m_sqrt = math.sqrt
 local t_insert = table.insert
 local t_sort = table.sort
@@ -454,8 +454,15 @@ function Tree.State(build)
 	end
 	t_sort(own)
 
-	-- The limits PoB warns about (buildMode:EstimatePlayerProgress)
-	local used, ascUsed, _, _, weaponSet1Used, weaponSet2Used = spec:CountAllocNodes()
+	-- The limits PoB warns about (buildMode:EstimatePlayerProgress). A node allocated in every weapon set is paid for
+	-- once, so only the most used set costs points.
+	local used, ascUsed, _, _, set1Used, set2Used, set3Used = spec:CountAllocNodes()
+	local setUsed = { set1Used or 0, set2Used or 0, set3Used or 0 }
+	local setCount = m_max(build.itemsTab:GetWeaponSetCount(), setUsed[3] > 0 and 3 or 2)
+	local setPointsShared = -m_max(setUsed[1], setUsed[2], setUsed[3])
+	for set = 1, setCount do
+		setPointsShared = setPointsShared + setUsed[set]
+	end
 	local output = build.calcsTab.mainOutput or { }
 	local attribute
 	for name, index in pairs(Tree.ATTRIBUTES) do
@@ -473,7 +480,7 @@ function Tree.State(build)
 		hiddenAscendancies = hiddenAscendancies,
 		ownAscendancies = jsonArray(own),
 		points = {
-			used = used - m_min(weaponSet1Used or 0, weaponSet2Used or 0),
+			used = used - setPointsShared,
 			max = 99 + (build.maxWeaponSets or 0) + (output.ExtraPoints or 0),
 			ascendancyUsed = ascUsed,
 			ascendancyMax = 8,
