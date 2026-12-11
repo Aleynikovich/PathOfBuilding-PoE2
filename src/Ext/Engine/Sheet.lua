@@ -533,9 +533,10 @@ function Sheet.SetSkillPart(build, part)
 	if not names then
 		error("the main skill has no parts to choose from", 0)
 	end
+	local asked = part
 	part = tonumber(part)
 	if not part or part ~= math.floor(part) or part < 1 or part > #names then
-		error("the main skill has no part "..tostring(part)..": it has "..#names, 0)
+		error("the main skill has no part "..tostring(asked)..": it has "..#names, 0)
 	end
 	local gem = effect.srcInstance
 	if chosen ~= part or m_min(#names, gem.skillPartCalcs or 1) ~= part then

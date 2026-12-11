@@ -171,7 +171,7 @@ describe("Engine sheet", function()
 		-- Refused: a part the skill doesn't have
 		assert.matches("no part 3", refused({ cmd = "skills.part", part = 3 }))
 		assert.matches("no part 0", refused({ cmd = "skills.part", part = 0 }))
-		assert.matches("no part", refused({ cmd = "skills.part", part = "first" }))
+		assert.matches("no part first", refused({ cmd = "skills.part", part = "first" }))
 		assert.are.same(after.summary.stats, ok({ cmd = "summary" }).summary.stats)
 
 		-- Saved as PoB saves it: on the gem, and loaded again with the same numbers
