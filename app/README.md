@@ -17,6 +17,13 @@ What it does today:
 
 - **Opens builds** from the folders PoB saves to, from a build file anywhere, or from a pasted build code.
   The build the tests use is always listed as "Sample build".
+- **Opens the game's build planner files** (`.build`, JSON), from a file or pasted into the code box. One file is
+  one build: class and ascendancy (matched by name, ignoring case), passives with their weapon sets, skill
+  groups with supports, and items on their slots (read from the file's item text: all mods become explicit
+  mods). Anything PoB can't take (a gem, ascendancy, passive or item it doesn't know, a passive that doesn't
+  connect to the class) is shown after opening and written into the build's Notes. A guide of several files
+  (stages) opens one file at a time; making loadouts of them is not done. The work is `buildfile` in
+  `src/Ext/Engine/BuildFile.lua`; the Rust side hands the file to it and loads the XML it returns.
 - **Keeps the build's numbers in view.** The Stats pane is PoB's sidebar of stats, with the main skill above
   it and, for DPS, life, energy shield, mana and effective HP, the change against the build as it was opened.
   When PoB splits the main skill into parts (Hexblast's "Curse at least half expired", a secondary explosion),

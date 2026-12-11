@@ -32,7 +32,7 @@ function ImportDialog({ onImport }: { onImport(code: string): void }) {
           }}
         >
           <h2>Open a build from its code</h2>
-          <p>Paste a Path of Building build code (the long text PoB gives under Import/Export Build → Generate), or a build's XML.</p>
+          <p>Paste a Path of Building build code (the long text PoB gives under Import/Export Build → Generate), , a build's XML, or the text of a game build planner (.build) file.</p>
           <textarea value={code} onChange={(event) => setCode(event.target.value)} autoFocus spellCheck={false} placeholder="eNrtfVtz..." />
           <div className="dialog-actions">
             <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
