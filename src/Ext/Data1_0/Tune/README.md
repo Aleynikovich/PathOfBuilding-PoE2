@@ -7,6 +7,7 @@ them. Anything a person adds or corrects goes here instead: one file per 1.0 ski
 
 | File | Issue |
 |---|---|
+| `Export.lua` | #58: only what the export needs to calculate without an error |
 | `Daggers.lua` | #59 |
 | `Traps.lua` | #60 |
 | `Swords.lua` | #61 |

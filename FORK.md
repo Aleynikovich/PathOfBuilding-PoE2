@@ -72,6 +72,24 @@ Local remotes: `origin` is this fork, `upstream` is the community repo (fetch on
   `spec/System/TestEngineGameArt_spec.lua`, `spec/System/TestEngineGems_spec.lua`, and
   `cargo test --release` in `app/`.
 
+- **Path of Exile 2 1.0's data** (`src/Ext/Data1_0/`). PoB 0.25.0 has the 1.0 passive tree but the 0.x skill gems
+  and item bases. This folder holds 1.0's gems, skills, stat descriptions and item bases, as upstream's exporter
+  wrote them for the 1.0.0.1 client (upstream pull request #2724, which its author closed unmerged). Only the files
+  that export changed are there. `Overlay.lua` loads them over PoB's own while PoB starts: an entry with the same
+  id replaces PoB's, a new one is added, and PoB's entries that 1.0 dropped stay, so older builds still load. It
+  also adds the skill types 1.0 names, and makes `Hit`, `Strike` and `TriggersOtherSkill` stand for PoB's
+  `Damage`, `MeleeSingleTarget` and `Triggers`, which 1.0 renamed. The stat describer (gem tooltips) and the trade
+  helpers read 1.0's stat description files where the export has them. The hooks are a few lines marked
+  `-- Path of Slop #58` in `src/Modules/Data.lua`, `src/Modules/StatDescriber.lua` and
+  `src/Classes/TradeHelpers.lua`.
+  - The exported files are never edited by hand, so a fresh export can replace them. Hand-made changes go in
+    `src/Ext/Data1_0/Tune/`, one file per 1.0 skill issue, run in a fixed order after the export
+    (`Tune/README.md`).
+  - When upstream merges its own 1.0 export (its pull request #2725 is the one in progress), take the folder and
+    its hooks out, and move what `Tune/` still needs into `src/Ext/Fixes/` or upstream.
+  - Spec: `spec/System/TestSlopData1_0_spec.lua`. It puts every 1.0 gem in a build and calculates it, and takes
+    about two and a half minutes.
+
 ## Running the tests locally
 
 With Docker running, from Git Bash at the repo root:
