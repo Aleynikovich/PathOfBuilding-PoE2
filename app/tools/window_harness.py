@@ -93,9 +93,10 @@ class Harness:
                 frame = self._frame()
                 settled = frame == before
                 before = frame
-                if settled and self._deviation(frame) > DRAWN:
+                deviation = self._deviation(frame)
+                if settled and deviation > DRAWN:
                     return
-                if settled and not opened and self._deviation(frame) > LISTED:
+                if settled and not opened and deviation > LISTED:
                     self._keys(*OPEN_FIRST_BUILD)
                     opened = True
             time.sleep(0.5)
